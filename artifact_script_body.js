@@ -1350,9 +1350,9 @@ function playerDetailHtml(playerId, teamData, sec, tm) {
   const advanced = s.toi ? statTable(
     [{ label: "TOI / GP", num: true }, { label: "P / 60", num: true }, { label: "SOG / 60", num: true }, { label: "ixG / 60", num: true },
      { label: "G - ixG", num: true }, { label: "CF%", num: true }, { label: "xGF%", num: true }, { label: "HDCF%", num: true },
-     { label: "OZ start %", num: true }, { label: "FO%", num: true }, { label: "Pen. drawn / taken", num: true }, { label: "Hits / 60", num: true }, { label: "Blocks / 60", num: true }],
+     { label: "OZ start %", num: true }, { label: "FO W&ndash;L", num: true }, { label: "FO%", num: true }, { label: "Pen. drawn / taken", num: true }, { label: "Hits / 60", num: true }, { label: "Blocks / 60", num: true }],
     [[toiStr(Math.round(s.toi / s.gp)), per60(s.points), per60(s.shots), per60(s.total_ixg), signed2(s.goals - s.total_ixg), pctOf(s.cf, s.ca), pctOf(s.xgf, s.xga),
-      pctOf(s.hdcf, s.hdca), pctOf(s.oz, s.dz), pctOf(s.fow, s.fol), `${s.pd} / ${s.pt}`, per60(s.hits), per60(s.blk)]]
+      pctOf(s.hdcf, s.hdca), pctOf(s.oz, s.dz), s.fow + s.fol ? `${s.fow}&ndash;${s.fol}` : "&ndash;", pctOf(s.fow, s.fol), `${s.pd} / ${s.pt}`, per60(s.hits), per60(s.blk)]]
   ) : "";
   const SPLIT_NAMES = [["EV", "Even strength"], ["PP", "Power play"], ["PK", "Penalty kill"]];
   const splits = p.splits ? statTable(
@@ -1400,11 +1400,13 @@ function playerDetailHtml(playerId, teamData, sec, tm) {
     return statTable([{ label: "Shot danger" }, ...BANDS_HEAD],
       ["Shots faced", "Goals allowed", "Sv%", "xGA", "GSAx"].map((label, k) => [label, ...cols.map(c => cell(c, k)), cell(tot, k)]), { sort: false });
   })() : "";
+  const takesDraws = p.game_log.some(g => g.fow || g.fol);   // a column only for players who take faceoffs
   const log = statTable(
     [{ label: "Date" }, { label: "Team" }, { label: "Opp" }, { label: "TOI", num: true }, { label: "G", num: true }, { label: "A1", num: true }, { label: "A2", num: true }, { label: "Raw", num: true },
-     { label: "QoC", num: true }, { label: "QoT", num: true }, { label: "Adjusted", num: true }, { label: "ixG", num: true }, { label: "Line / pair" }],
+     { label: "QoC", num: true }, { label: "QoT", num: true }, { label: "Adjusted", num: true }, { label: "ixG", num: true }, ...(takesDraws ? [{ label: "FO W&ndash;L", num: true }, { label: "FO%", num: true }] : []), { label: "Line / pair" }],
     p.game_log.map(g => [gameLink(g.gid, g.home, g.date), teamLink(g.team), g.opp ? `<span class="detail-sub">${escapeHtml(g.loc || "")}</span> ${teamLink(g.opp)}` : "&ndash;", g.toi ? toiStr(g.toi) : "&ndash;", g.goals, g.a1, g.a2, gsCell(g.raw, gsKind(posHere, false), false),
       g.qoc, g.qot, gsCell(g.adjusted, "adj", true), g.ixg,
+      ...(takesDraws ? [g.fow || g.fol ? `${g.fow}&ndash;${g.fol}` : "&ndash;", pctOf(g.fow || 0, g.fol || 0)] : []),
       // the line or pair he spent the most time with that night, graded against the same slot in every game since 2024-25
       g.u ? `<a class="row-link" data-open-unit="${g.u[2]}" data-unit-team="${g.team}">${g.u[0]}</a> ${unitGradeHtml(g.u[1], g.u[0])} <span class="detail-sub">${signed2(g.u[1])}</span>` : "&ndash;"])
   );

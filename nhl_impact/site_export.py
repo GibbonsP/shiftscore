@@ -239,6 +239,7 @@ def _player_summary_and_log(conn, player_id, home_by_game, abbrev_by_id=None, un
                   pgs.primary_assists AS a1, pgs.secondary_assists AS a2,
                   ROUND(pgi.raw_game_score,2) AS raw, ROUND(pgi.qoc,2) AS qoc, ROUND(pgi.qot,2) AS qot,
                   ROUND(pgi.adjusted_impact,2) AS adjusted, ROUND(pgs.ixg,2) AS ixg, pgs.toi_sec AS toi, gm.game_id AS gid,
+                  pgs.faceoff_wins AS fow, pgs.faceoff_losses AS fol,
                   CASE WHEN gm.home_team_id = pgs.team_id THEN gm.away_team_abbrev ELSE gm.home_team_abbrev END AS opp,
                   CASE WHEN gm.home_team_id = pgs.team_id THEN 'vs' ELSE '@' END AS loc
            FROM player_game_impact pgi
@@ -251,6 +252,8 @@ def _player_summary_and_log(conn, player_id, home_by_game, abbrev_by_id=None, un
     )
     for r in log:
         r["home"] = home_by_game[r["gid"]]
+        if not (r["fow"] or r["fol"]):   # most skaters never take a draw: keep the shard small
+            del r["fow"], r["fol"]
     unit_by_pg = unit_by_pg or {}
     for r in log:
         u = unit_by_pg.get((r["gid"], player_id))
