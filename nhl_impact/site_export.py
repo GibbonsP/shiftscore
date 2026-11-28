@@ -439,6 +439,15 @@ def team_shards(conn, units: list[dict]) -> tuple[dict, list, list, dict]:
             if prev is None or p["gp"] > prev[0]:
                 primary_team[p["player_id"]] = (p["gp"], abbrev)
 
+    # a player's team is the one he played his latest game for (a traded player has most of his games with the old team)
+    for pid, tid in conn.execute(
+        """SELECT pgs.player_id, pgs.team_id FROM player_game_stats pgs JOIN games g ON g.game_id = pgs.game_id
+           WHERE (g.game_date, g.game_id) = (SELECT MAX(g2.game_date), MAX(g2.game_id) FROM player_game_stats p2 JOIN games g2 ON g2.game_id = p2.game_id
+                                            WHERE p2.player_id = pgs.player_id)"""
+    ):
+        if tid in abbrev_by_id:
+            primary_team[pid] = (primary_team.get(pid, (0, ""))[0], abbrev_by_id[tid])
+
     # every skater with the season totals the Skaters table shows
     players_index = []
     for pid, name, pos, gp, g, a, a1, sog, toi, ixg, avg_raw, avg_adj in conn.execute(

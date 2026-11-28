@@ -1217,7 +1217,9 @@ function unitCardHtml(u, data, title) {
 function playerCardHtml(playerId, p, teamData) {
   const c = p.card;
   if (!c || !c.m.length) return "";
-  const s = p.summary, abbrev = teamData.abbrev;
+  // a player traded this season shows the team he is with now (or the one picked above), whichever team's file the page was opened from
+  const lastGame = p.by_team && p.game_log && p.game_log.length ? p.game_log[p.game_log.length - 1] : null;
+  const s = p.summary, abbrev = lastGame ? lastGame.team : teamData.abbrev;
   const rosterRow = (teamData.roster || []).find(r => String(r.player_id) === String(playerId)), goalieRow = (teamData.goalies || []).find(r => String(r.player_id) === String(playerId));
   const pos = POS_LABEL[goalieRow ? "G" : rosterRow ? rosterRow.position : ""] || "";
   const toiGp = s.gp ? toiStr(Math.round(s.toi / s.gp)) : "&ndash;";
