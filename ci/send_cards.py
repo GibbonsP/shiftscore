@@ -32,7 +32,7 @@ sys.path.insert(0, ROOT)
 FINISHED = {"FINAL", "OFF", "OVER"}
 WEB = "https://api-web.nhle.com/v1"
 # the cards in an email, per game: the skater table once, then for each followed team its Game Score bars and its lines, pairs and goalies
-CARD_TITLES = {"table": "Every skater", "bars": "Game Scores", "lines": "Lines, pairs & goalies"}
+CARD_TITLES = {"table": "Every skater", "bars": "Game Scores", "lines": "Lines, pairs & goalies", "matchups": "Matchups"}
 
 
 def recent_dates() -> list[str]:
@@ -85,6 +85,10 @@ def card_keys_for(sub_teams: set[str], game: dict) -> list[str]:
     for side in ("away", "home"):
         if game[side] in sub_teams:
             keys += [f"bars-{side}", f"lines-{side}"]
+    # the matchup grid is the same table seen from either end, so one is enough even when they follow both teams
+    mine = [side for side in ("away", "home") if game[side] in sub_teams]
+    if mine:
+        keys.append(f"matchups-{mine[0]}")
     for side, opp in (("away", "home"), ("home", "away")):
         if game[side] in sub_teams and game[opp] not in sub_teams:
             keys.append(f"lines-{opp}")

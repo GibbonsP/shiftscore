@@ -699,6 +699,46 @@ const GameView = (() => {
       ${cardTierKey(keyY, "GRADE")}${cardNotes(notes, H)}
     </svg>`;
   }
+  // ---- card: one team's lines and pairs against the other team's, a grid of how each pairing went at 5-on-5 (the page's Matchups tables)
+  function matchupsCardSvg(g, side, logoUri) {
+    const team = g[side], oppSide = side === "away" ? "home" : "away", opp = g[oppSide], font = CARD_FONT, esc = escapeHtml, sideIx = side === "away" ? 0 : 1;
+    const last = (id) => { const r = g.sk.home.concat(g.sk.away).find(x => x[0] === id); return r ? String(r[1]).split(" ").slice(-1)[0] : "?"; };
+    const slotUnits = (tm) => { const m = {}; [["line", 4, "L"], ["pair", 3, "P"]].forEach(([t, n, tag]) =>
+      g.units.filter(u => u[0] === tm && u[1] === t).sort((a, b) => b[2] - a[2]).slice(0, n).forEach((u, i) => { m[tag + (i + 1)] = u; })); return m; };
+    const own = slotUnits(team), theirs = slotUnits(opp), SLOTS = ["L1", "L2", "L3", "L4", "P1", "P2", "P3"];
+    const rowsL = SLOTS.filter(t => own[t]), colsL = SLOTS.filter(t => theirs[t]);
+    const cell = {}; (g.mu || []).filter(r => r[0] === sideIx).forEach(r => { cell[r[1] + "|" + r[2]] = r; });
+    const labelW = 262, gridX = 30 + labelW, cw = Math.floor((1050 - gridX) / Math.max(1, colsL.length)), ch = 82, headH = 92, top = 296;
+    const heads = colsL.map((t, i) => { const cx = gridX + i * cw + cw / 2;
+      return `<text x="${cx}" y="${top + 22}" text-anchor="middle" font-size="22" font-weight="800" fill="${CARD.accent}" ${font}>${t}</text>`
+        + theirs[t][3].slice(0, 3).map((id, k) => `<text x="${cx}" y="${top + 42 + k * 17}" text-anchor="middle" font-size="14" fill="${CARD.muted}" ${font}>${esc(last(id))}</text>`).join(""); }).join("");
+    const body = rowsL.map((t, ri) => {
+      const y = top + headH + ri * ch, names = own[t][3].map(last).join(", ");
+      const cells = colsL.map((c, ci) => {
+        const r = cell[t + "|" + c], x = gridX + ci * cw;
+        if (!r) return `<text x="${x + cw / 2}" y="${y + ch * 0.6}" text-anchor="middle" font-size="22" fill="${CARD.muted}" ${font}>&#8211;</text>`;
+        const [, , , toi, cf, ca, gf, ga, xgf, xga] = r, d = xgf - xga, a = Math.min(1, Math.abs(d) / 0.5) * Math.min(1, toi / 180) * 0.55;
+        const col = d > 0 ? CARD.good : CARD.bad;
+        return `${a >= 0.03 ? `<rect x="${x + 3}" y="${y + 3}" width="${cw - 6}" height="${ch - 6}" rx="8" fill="${col}" fill-opacity="${a.toFixed(2)}"/>` : ""}
+          <text x="${x + cw / 2}" y="${y + 34}" text-anchor="middle" font-size="26" font-weight="800" fill="${Math.abs(d) < 0.005 ? CARD.ink : col}" ${font}>${d > 0 ? "+" : d < 0 ? "&#8722;" : ""}${Math.abs(d).toFixed(2)}</text>
+          <text x="${x + cw / 2}" y="${y + 56}" text-anchor="middle" font-size="15" fill="${CARD.muted}" ${font}>${toiStr(toi)} &#183; ${gf}&#8211;${ga}</text>`;
+      }).join("");
+      return `${ri % 2 === 0 ? `<rect x="30" y="${y}" width="1020" height="${ch}" rx="8" fill="${CARD.row}"/>` : ""}
+        <text x="46" y="${y + ch * 0.46}" font-size="26" font-weight="800" fill="${CARD.accent}" ${font}>${t}</text>
+        <text x="46" y="${y + ch * 0.46 + 22}" font-size="15" fill="${CARD.ink}" ${font}>${esc(names.length > 34 ? names.slice(0, 33) + "\u2026" : names)}</text>${cells}`;
+    }).join("");
+    const notes = [`Rows are ${team}'s lines and pairs, columns ${opp}'s, each ranked by ice time this game.`,
+      "Each cell is the time the two groups spent on the ice against each other at 5-on-5, then goals for-against.",
+      "The big number is expected goals for minus against for the row's group: green when it came out ahead, red when behind.",
+      "Short stretches fade out. One game is a small sample.", "Source: NHL play-by-play and shift data."];
+    const H = top + headH + rowsL.length * ch + 30 + 22 * notes.length + 18;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 ${H}" width="1080" height="${H}">
+      <rect width="1080" height="${H}" fill="${CARD.bg}"/>
+      ${cardTeamHeader(g, side, logoUri, team + " lines & pairs vs " + opp, "Who played whom at 5-on-5, and who came out ahead on chances")}
+      ${rowsL.length && colsL.length ? heads + body : `<text x="56" y="${top + 40}" font-size="24" fill="${CARD.muted}" ${font}>No matchup data for this game.</text>`}
+      ${cardNotes(notes, H)}
+    </svg>`;
+  }
   // a half-rink with one team's shots, dots colored by danger band (red high, blue medium, gray low); goals have a white ring,
   // shots on goal are shaded and misses are hollow, the same code as the page's shot map but with the card's fixed colors
   function cardShotMap(shots, x, y, w, title) {
@@ -723,10 +763,10 @@ const GameView = (() => {
   let cardLogoUri; // undefined until the logos are requested, then the {team: data URI} map or null
 
   const shareSvg = (kind, g, side, logos) => (kind === "table" ? tableCardSvg(g, logos) : kind === "bars" ? barsCardSvg(g, side, logos)
-    : kind === "lines" ? linesCardSvg(g, side, logos) : gameCardSvg(g, side, logos));
+    : kind === "lines" ? linesCardSvg(g, side, logos) : kind === "matchups" ? matchupsCardSvg(g, side, logos) : gameCardSvg(g, side, logos));
   // a card named by one string, as the Home page keeps them: "table" (both teams), "bars-away", "lines-home", ... ("away" / "home" alone is the full game card)
-  const parseCardKey = (key) => { const m = String(key).match(/^(bars|lines|full)-(away|home)$/); return key === "table" ? { kind: "table", side: "home" } : m ? { kind: m[1] === "full" ? "card" : m[1], side: m[2] } : { kind: "card", side: key === "away" ? "away" : "home" }; };
-  const cardFileName = (g, kind, side) => `shiftscore-${g.date || "game"}-${g.away}-at-${g.home}-${kind === "table" ? "skater-table" : g[side] + (kind === "bars" ? "-game-scores" : kind === "lines" ? "-lines-pairs-goalies" : "")}.png`;
+  const parseCardKey = (key) => { const m = String(key).match(/^(bars|lines|matchups|full)-(away|home)$/); return key === "table" ? { kind: "table", side: "home" } : m ? { kind: m[1] === "full" ? "card" : m[1], side: m[2] } : { kind: "card", side: key === "away" ? "away" : "home" }; };
+  const cardFileName = (g, kind, side) => `shiftscore-${g.date || "game"}-${g.away}-at-${g.home}-${kind === "table" ? "skater-table" : g[side] + (kind === "bars" ? "-game-scores" : kind === "lines" ? "-lines-pairs-goalies" : kind === "matchups" ? "-matchups" : "")}.png`;
   async function cardPng(svg, W, H) {
     const img = new Image(), url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml;charset=utf-8" }));
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
@@ -1378,7 +1418,7 @@ const GameView = (() => {
         const makeSvg = (sd) => shareSvg(share, g, sd, cardLogoUri || null);
         const cardSection = `<div class="detail-h3">Shareable graphics</div>
           <div class="chips" role="group" aria-label="Shareable graphics">
-            ${[["table", "Skater table (both teams)"], ["bars", "Game Score bars"], ["lines", "Lines, pairs & goalies"], ["card", "Full game card"]].map(([k, label]) =>
+            ${[["table", "Skater table (both teams)"], ["bars", "Game Score bars"], ["lines", "Lines, pairs & goalies"], ...(g.mu && g.mu.length ? [["matchups", "Matchups"]] : []), ["card", "Full game card"]].map(([k, label]) =>
               `<button type="button" class="chip" aria-pressed="${share === k}" data-gv-share="${k}">${share === k ? "Hide " : ""}${label}</button>`).join("")}</div>
           ${share ? `<div class="gv-card-bar">${share === "table" ? "" : `<div class="chips" role="group" aria-label="Team">${["away", "home"].map(sd => `<button type="button" class="chip" aria-pressed="${cardSide === sd}" data-gv-card="${sd}">${escapeHtml(g[sd])}</button>`).join("")}</div>`}
             <button type="button" class="chip gv-card-save" data-gv-card-save="1">Save image (PNG)</button></div>
@@ -1387,7 +1427,8 @@ const GameView = (() => {
               table: "Every skater on both teams in one image: ice time, goals, assists, shots, shot danger, shot-attempt and chance differentials, and Game Score.",
               bars: "One team's Game Scores as a bar graph, forwards then defensemen, best first, colored by how good the game was. Pick a team, then save it as an image.",
               lines: "One team's four forward lines and three defense pairs by ice time, each with its Unit Score and a grade, then its goalies and their game grades. Pick a team, then save it as an image.",
-              card: "The full card for one team's night: score and expected score, the verdict, every skater's stats, shot danger and Game Score, the best line and pair, goalie, power play and penalty kill, and shot maps by danger. Pick a team, then save it as an image."}[share]}</div>` : `<div class="panel-caption">Four shareable images: a table of every skater, a Game Score bar graph per team, lines, pairs and goalie grades per team, and the full game card. Open one to preview and save it.</div>`}`;
+              matchups: "One team's lines and pairs against the other team's: a grid of the time each pairing spent on the ice together at 5-on-5, the goals, and which group came out ahead on expected goals. Pick a team, then save it as an image.",
+              card: "The full card for one team's night: score and expected score, the verdict, every skater's stats, shot danger and Game Score, the best line and pair, goalie, power play and penalty kill, and shot maps by danger. Pick a team, then save it as an image."}[share]}</div>` : `<div class="panel-caption">Shareable images: a table of every skater, a Game Score bar graph per team, lines, pairs and goalie grades per team, the line and pair matchups, and the full game card. Open one to preview and save it.</div>`}`;
         // a compact one-line-per-team version of the special-teams nights for the summary; the per-unit tables live under Lines & special teams
         const stCompact = (() => {
           const cell = (side, kind) => { const r = stRowsFor(side, kind)[0]; return r ? `${r[5]} <span class="detail-sub">${r[2]} xG ${kind === "pp" ? "for" : "against"} (typical ${r[3]}), ${r[4]} goal${r[4] === 1 ? "" : "s"}</span>` : "&ndash;"; };

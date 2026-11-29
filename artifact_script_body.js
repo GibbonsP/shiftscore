@@ -1858,7 +1858,7 @@ function emailSignupHtml() {
   const teams = Object.keys(TEAM_NAMES).sort((a, b) => TEAM_NAMES[a].localeCompare(TEAM_NAMES[b]));
   return `<section class="subscribe" id="home-subscribe">
     <div class="detail-h3">Get your team's cards by email</div>
-    <div class="panel-caption">Pick your teams and we'll email you the cards for their games shortly after each one ends, usually within an hour or two of the final horn: the skater table, the Game Score bars and the lines, pairs and goalie grades for your team, plus the other team's lines, pairs and goalies.</div>
+    <div class="panel-caption">Pick your teams and we'll email you the cards for their games shortly after each one ends, usually within an hour or two of the final horn: the skater table, the Game Score bars, the lines, pairs and goalie grades and the line-versus-line matchups for your team, plus the other team's lines, pairs and goalies.</div>
     <div class="sub-teams" role="group" aria-label="Teams">${teams.map(t => `<label class="sub-team"><input type="checkbox" data-sub-team="${t}"><span>${logoSpan(t)}${escapeHtml(TEAM_NAMES[t])}</span></label>`).join("")}</div>
     <div class="sub-row">
       <input type="email" class="sub-email" id="sub-email" placeholder="you@example.com" autocomplete="email" aria-label="Email address" maxlength="254">
@@ -2013,8 +2013,9 @@ async function renderHome() {
 // the cards a finished game offers on Home, in the order they show: a table of every skater (both teams), then each team's Game Score bars and
 // its lines, pairs and goalie grades. (The full game card is on the game page.)
 const homeCardList = (game) => [["table", "Skater table"], ["bars-away", `${game.away} Game Scores`], ["bars-home", `${game.home} Game Scores`],
-  ["lines-away", `${game.away} lines & goalies`], ["lines-home", `${game.home} lines & goalies`]];
-const HOME_CARD_ORDER = ["table", "bars-away", "bars-home", "lines-away", "lines-home"];
+  ["lines-away", `${game.away} lines & goalies`], ["lines-home", `${game.home} lines & goalies`],
+  ...(game.mu ? [["matchups-away", `${game.away} matchups`], ["matchups-home", `${game.home} matchups`]] : [])];
+const HOME_CARD_ORDER = ["table", "bars-away", "bars-home", "lines-away", "lines-home", "matchups-away", "matchups-home"];
 // which of a game's cards are showing on Home: {card key: true}. (Older state kept {away, home}, the full cards, or a plain true: all closed now.)
 function homeCardsState(gid) {
   const o = specialState.home.open[gid];
