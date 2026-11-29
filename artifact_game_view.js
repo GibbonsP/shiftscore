@@ -717,10 +717,10 @@ const GameView = (() => {
       const cells = colsL.map((c, ci) => {
         const r = cell[t + "|" + c], x = gridX + ci * cw;
         if (!r) return `<text x="${x + cw / 2}" y="${y + ch * 0.6}" text-anchor="middle" font-size="22" fill="${CARD.muted}" ${font}>&#8211;</text>`;
-        const [, , , toi, cf, ca, gf, ga, xgf, xga] = r, d = xgf - xga, a = Math.min(1, Math.abs(d) / 0.5) * Math.min(1, toi / 180) * 0.55;
-        const col = d > 0 ? CARD.good : CARD.bad;
+        const [, , , toi, , , gf, ga] = r, d = gf - ga, a = Math.min(1, Math.abs(d) / 2) * Math.min(1, toi / 180) * 0.55;
+        const col = d > 0 ? CARD.good : d < 0 ? CARD.bad : CARD.ink, share = gf + ga ? Math.round(100 * gf / (gf + ga)) + "%" : "&#8211;";
         return `${a >= 0.03 ? `<rect x="${x + 3}" y="${y + 3}" width="${cw - 6}" height="${ch - 6}" rx="8" fill="${col}" fill-opacity="${a.toFixed(2)}"/>` : ""}
-          <text x="${x + cw / 2}" y="${y + 34}" text-anchor="middle" font-size="26" font-weight="800" fill="${Math.abs(d) < 0.005 ? CARD.ink : col}" ${font}>${d > 0 ? "+" : d < 0 ? "&#8722;" : ""}${Math.abs(d).toFixed(2)}</text>
+          <text x="${x + cw / 2}" y="${y + 34}" text-anchor="middle" font-size="26" font-weight="800" fill="${gf + ga ? col : CARD.muted}" ${font}>${share}</text>
           <text x="${x + cw / 2}" y="${y + 56}" text-anchor="middle" font-size="15" fill="${CARD.muted}" ${font}>${toiStr(toi)} &#183; ${gf}&#8211;${ga}</text>`;
       }).join("");
       return `${ri % 2 === 0 ? `<rect x="30" y="${y}" width="1020" height="${ch}" rx="8" fill="${CARD.row}"/>` : ""}
@@ -729,12 +729,12 @@ const GameView = (() => {
     }).join("");
     const notes = [`Rows are ${team}'s lines and pairs, columns ${opp}'s, each ranked by ice time this game.`,
       "Each cell is the time the two groups spent on the ice against each other at 5-on-5, then goals for-against.",
-      "The big number is expected goals for minus against for the row's group: green when it came out ahead, red when behind.",
-      "Short stretches fade out. One game is a small sample.", "Source: NHL play-by-play and shift data."];
+      "The big number is goal share: the row's group's share of the goals scored while they were on the ice together (green ahead, red behind).",
+      "A dash means no goals either way. Short stretches fade out. One game is a small sample.", "Source: NHL play-by-play and shift data."];
     const H = top + headH + rowsL.length * ch + 30 + 22 * notes.length + 18;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 ${H}" width="1080" height="${H}">
       <rect width="1080" height="${H}" fill="${CARD.bg}"/>
-      ${cardTeamHeader(g, side, logoUri, team + " lines & pairs vs " + opp, "Who played whom at 5-on-5, and who came out ahead on chances")}
+      ${cardTeamHeader(g, side, logoUri, team + " lines & pairs vs " + opp, "Who played whom at 5-on-5, and who came out ahead on goals")}
       ${rowsL.length && colsL.length ? heads + body : `<text x="56" y="${top + 40}" font-size="24" fill="${CARD.muted}" ${font}>No matchup data for this game.</text>`}
       ${cardNotes(notes, H)}
     </svg>`;
@@ -1184,7 +1184,7 @@ const GameView = (() => {
       // ---- matchups: each of a team's lines and pairs against each of the other team's lines and pairs at 5-on-5 (whole game only).
       // Rows are the team's own units, columns the opposing units (L1-L4, P1-P3 by ice time that game); each cell shows the time they shared
       // the ice and, under it, how that stretch went in the chosen measure.
-      const MU_METRICS = [["xg", "Expected goals"], ["cf", "Shot attempts"], ["g", "Goals"]];
+      const MU_METRICS = [["xg", "Expected goals"], ["cf", "Shot attempts"], ["g", "Goals"], ["gs", "Goal share"]];
       const muMetric = state.mu || "xg";
       const muSlots = ["L1", "L2", "L3", "L4", "P1", "P2", "P3"];
       const slotUnitsOf = (team) => { const m = {}; [["line", 4, "L"], ["pair", 3, "P"]].forEach(([t, n, tag]) =>
@@ -1198,14 +1198,14 @@ const GameView = (() => {
         const fmt = (r) => {
           if (!r) return '<span class="detail-sub">&ndash;</span>';
           const [, , , toi, cf, ca, gf, ga, xgf, xga] = r;
-          const [d, txt] = muMetric === "xg" ? [xgf - xga, signed2(xgf - xga)] : muMetric === "cf" ? [cf - ca, `${cf}&ndash;${ca}`] : [gf - ga, `${gf}&ndash;${ga}`];
+          const [d, txt] = muMetric === "xg" ? [xgf - xga, signed2(xgf - xga)] : muMetric === "cf" ? [cf - ca, `${cf}&ndash;${ca}`] : muMetric === "gs" ? [gf - ga, gf + ga ? `${Math.round(100 * gf / (gf + ga))}%` : "&ndash;"] : [gf - ga, `${gf}&ndash;${ga}`];
           return `<span class="mu-toi">${toiStr(toi)}</span><br><span class="${d > 0 ? "pos" : d < 0 ? "neg" : ""}" title="${toiStr(toi)} together &middot; shot attempts ${cf}&ndash;${ca} &middot; goals ${gf}&ndash;${ga} &middot; xG ${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}">${txt}</span>`;
         };
         // shade each cell by how lopsided that stretch was in the chosen measure (green: the row's unit ahead, red: behind); short stretches fade out
-        const MU_SCALE = { xg: 0.5, cf: 6, g: 2 };
+        const MU_SCALE = { xg: 0.5, cf: 6, g: 2, gs: 2 };
         const shade = (r) => {
           if (!r) return "";
-          const [, , , toi, cf, ca, gf, ga, xgf, xga] = r, d = muMetric === "xg" ? xgf - xga : muMetric === "cf" ? cf - ca : gf - ga;
+          const [, , , toi, cf, ca, gf, ga, xgf, xga] = r, d = muMetric === "xg" ? xgf - xga : muMetric === "cf" ? cf - ca : gf - ga;   // goals and goal share shade alike
           const a = Math.min(1, Math.abs(d) / MU_SCALE[muMetric]) * Math.min(1, toi / 180) * 0.45;
           return a < 0.03 ? "" : ` style="background:${d > 0 ? `rgba(79,191,133,${a.toFixed(2)})` : `rgba(226,118,108,${a.toFixed(2)})`}"`;
         };
@@ -1427,7 +1427,7 @@ const GameView = (() => {
               table: "Every skater on both teams in one image: ice time, goals, assists, shots, shot danger, shot-attempt and chance differentials, and Game Score.",
               bars: "One team's Game Scores as a bar graph, forwards then defensemen, best first, colored by how good the game was. Pick a team, then save it as an image.",
               lines: "One team's four forward lines and three defense pairs by ice time, each with its Unit Score and a grade, then its goalies and their game grades. Pick a team, then save it as an image.",
-              matchups: "One team's lines and pairs against the other team's: a grid of the time each pairing spent on the ice together at 5-on-5, the goals, and which group came out ahead on expected goals. Pick a team, then save it as an image.",
+              matchups: "One team's lines and pairs against the other team's: a grid of the time each pairing spent on the ice together at 5-on-5 and each group's share of the goals. Pick a team, then save it as an image.",
               card: "The full card for one team's night: score and expected score, the verdict, every skater's stats, shot danger and Game Score, the best line and pair, goalie, power play and penalty kill, and shot maps by danger. Pick a team, then save it as an image."}[share]}</div>` : `<div class="panel-caption">Shareable images: a table of every skater, a Game Score bar graph per team, lines, pairs and goalie grades per team, the line and pair matchups, and the full game card. Open one to preview and save it.</div>`}`;
         // a compact one-line-per-team version of the special-teams nights for the summary; the per-unit tables live under Lines & special teams
         const stCompact = (() => {
