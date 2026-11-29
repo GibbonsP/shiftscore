@@ -1184,8 +1184,8 @@ const GameView = (() => {
       // ---- matchups: each of a team's lines and pairs against each of the other team's lines and pairs at 5-on-5 (whole game only).
       // Rows are the team's own units, columns the opposing units (L1-L4, P1-P3 by ice time that game); each cell shows the time they shared
       // the ice and, under it, how that stretch went in the chosen measure.
-      const MU_METRICS = [["xg", "Expected goals"], ["cf", "Shot attempts"], ["g", "Goals"], ["gs", "Goal share"]];
-      const muMetric = state.mu || "xg";
+      const MU_METRICS = [["gs", "Goal share"], ["xg", "Expected goals"], ["cf", "Shot attempts"], ["g", "Goals"]];
+      const muMetric = state.mu || "gs";
       const muSlots = ["L1", "L2", "L3", "L4", "P1", "P2", "P3"];
       const slotUnitsOf = (team) => { const m = {}; [["line", 4, "L"], ["pair", 3, "P"]].forEach(([t, n, tag]) =>
         g.units.filter(u => u[0] === team && u[1] === t).sort((a, b) => b[2] - a[2]).slice(0, n).forEach((u, i) => { m[tag + (i + 1)] = u; })); return m; };
