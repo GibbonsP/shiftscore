@@ -853,6 +853,10 @@ const GameView = (() => {
   // Filter state lives on the element so it also survives a full re-mount of the same game.
   function mount(el, g, links) {
     const state = el._gvState || (el._gvState = { period: "all", sit: "all" });
+    // another game starts with its graphics closed (the open card belonged to the game before)
+    const gameKey = `${g.date}|${g.away}|${g.home}`;
+    if (el._gvGame !== undefined && el._gvGame !== gameKey) { state.share = null; state.card = null; }
+    el._gvGame = gameKey;
     state.view = state.view || "adv";
     state.danger = state.danger || "all";
     state.player = state.player || "all";
@@ -909,7 +913,10 @@ const GameView = (() => {
       renderBody();
     });
 
-    el.addEventListener("click", async (ev) => {
+    // the page container outlives each box score, so the listeners of an earlier mount are taken off first: left on, every extra one
+    // would run the same click again, and the card buttons (which toggle) would cancel themselves out
+    if (el._gvOff) el._gvOff();
+    const onClick = async (ev) => {
       const tab = ev.target.closest("button[data-gv-tab]");
       if (tab) { state.tab = tab.dataset.gvTab; renderBody(); if (links.onNav) links.onNav(); return; }
       const tm2 = ev.target.closest("button[data-gv-team]");
@@ -931,14 +938,17 @@ const GameView = (() => {
       if (!b) return;
       state.danger = b.dataset.gvDanger;
       renderBody();
-    });
-    el.addEventListener("change", (ev) => {
+    };
+    const onChange = (ev) => {
       const sel = ev.target.closest("select[data-gv-player]");
       if (!sel) return;
       state.player = sel.value;
       renderBody();
-    });
-    wireTooltips(el);
+    };
+    el.addEventListener("click", onClick);
+    el.addEventListener("change", onChange);
+    el._gvOff = () => { el.removeEventListener("click", onClick); el.removeEventListener("change", onChange); };
+    if (!el._gvTips) { el._gvTips = true; wireTooltips(el); }
 
     function renderBody() {
       const per = PERIODS.find(p => p.key === state.period), sit = SITUATIONS.find(s => s.key === state.sit);
