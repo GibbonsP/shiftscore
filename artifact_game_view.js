@@ -1200,7 +1200,7 @@ const GameView = (() => {
           if (!r) return '<span class="detail-sub">&ndash;</span>';
           const [, , , toi, cf, ca, gf, ga, xgf, xga] = r;
           const [d, txt] = muMetric === "xg" ? [xgf - xga, signed2(xgf - xga)] : muMetric === "cf" ? [cf - ca, `${cf}&ndash;${ca}`] : muMetric === "gs" ? [xgf - xga, xgf + xga ? `${Math.round(100 * xgf / (xgf + xga))}%` : "&ndash;"] : [gf - ga, `${gf}&ndash;${ga}`];
-          return `<span class="mu-toi">${toiStr(toi)}</span><br><span class="${d > 0 ? "pos" : d < 0 ? "neg" : ""}" title="${toiStr(toi)} together &middot; shot attempts ${cf}&ndash;${ca} &middot; goals ${gf}&ndash;${ga} &middot; xG ${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}">${txt}</span>`;
+          return `<span class="mu-toi">${toiStr(toi)}</span><br><span class="${d > 0 ? "pos" : d < 0 ? "neg" : ""}" title="${toiStr(toi)} together &middot; shot attempts ${cf}&ndash;${ca} &middot; goals ${gf}&ndash;${ga} &middot; xG ${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}">${txt}</span>${muMetric === "gs" ? `<br><span class="mu-toi">${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}</span>` : ""}`;
         };
         // shade each cell by how lopsided that stretch was in the chosen measure (green: the row's unit ahead, red: behind); short stretches fade out
         const MU_SCALE = { xg: 0.5, cf: 6, g: 2, gs: 0.5 };
