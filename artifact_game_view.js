@@ -1452,14 +1452,13 @@ const GameView = (() => {
       })();
 
       // ---- tabs: one part of the page at a time
-      const hasOTtab = !!otSection;
-      if (state.tab === "ot" && !hasOTtab) state.tab = "summary";
+      if (state.tab === "ot") state.tab = "summary";   // overtime is a section of the Summary now; an old link to the tab lands there
       // the game card is for a finished game: no tab while the game is in play
       const inPlay = !!(g.live && (g.live.state === "LIVE" || g.live.state === "CRIT"));
       if (state.tab === "share" && inPlay) state.tab = "summary";
       const tab = state.tab || "summary";
       const TABS_GV = [["summary", "Summary"], ["skaters", "Skaters"], ["units", "Lines & special teams"], ["shots", "Shots & goalies"],
-        ...(hasOTtab ? [["ot", "Overtime"]] : []), ...(inPlay ? [] : [["share", "Game card"]])];
+        ...(inPlay ? [] : [["share", "Game card"]])];
       navEl.innerHTML = TABS_GV.map(([k, label]) => `<button type="button" role="tab" class="chip" aria-pressed="${tab === k}" aria-selected="${tab === k}" data-gv-tab="${k}">${label}</button>`).join("");
       // the filters only mean something on the tabs whose numbers they change
       renderFilters();
@@ -1473,13 +1472,12 @@ const GameView = (() => {
         <div class="detail-h3">Scoring</div>${goals}
         <div class="two-up gv-split"><div><div class="detail-h3">Team stats</div>${teamStats}${gameStory.goalies}</div>
           <div>${gameStory.perf}<div class="detail-h3">Penalties</div>${pens}${gameStory.st}</div></div>
-        ${gameStory.danger}${gameStory.units}`;
+        ${gameStory.danger}${gameStory.units}${otSection}`;
       else if (tab === "skaters") pane = `${filterNote}${teamSides.map(sd => `<div class="detail-h3">${escapeHtml(g[sd])} skaters</div>${sd === teamSides[0] ? skNote : ""}${skTable(sd)}`).join("")}`;
       else if (tab === "units") pane = `${filterNote}${unitSplitNote}${unitSectionsFor(teamSides.map(sd => g[sd]))}${matchupSectionsFor(teamSides)}${gameStory.stDetail}`;
       else if (tab === "shots") pane = `${filterNote}<div class="detail-h3">Goalies</div>${goalies}
         ${goalieDanger ? `<div class="detail-h3">Goalies by shot danger</div>${goalieDanger}<div class="panel-caption">Shots on goal split by how likely each was to score. GSAx is expected goals against minus goals allowed in that band, so it shows where a goalie won or lost the game: stopping the dangerous shots, or just the routine ones.</div>` : ""}
         ${chartSections}`;
-      else if (tab === "ot") pane = otSection;
       else if (tab === "share") pane = gameStory.share;
       bodyEl.innerHTML = `${pane}
         <div class="panel-caption" style="margin-top:20px">Game Score is the descriptive per-game score; Adjusted adds credit for the quality of the competition faced and subtracts the average for the player's position, so 0 is an average forward's or defenseman's game (QoT, the quality of linemates, is shown as context; see Methodology). xG, CF/CA and xGF/xGA are on-ice numbers for each skater in every situation, including empty-net time. Filters sort each event by the situation its own team was in at that moment.</div>`;
