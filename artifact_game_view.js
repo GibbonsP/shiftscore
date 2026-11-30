@@ -708,6 +708,7 @@ const GameView = (() => {
     const own = slotUnits(team), theirs = slotUnits(opp), SLOTS = ["L1", "L2", "L3", "L4", "P1", "P2", "P3"];
     const rowsL = SLOTS.filter(t => own[t]), colsL = SLOTS.filter(t => theirs[t]);
     const cell = {}; (g.mu || []).filter(r => r[0] === sideIx).forEach(r => { cell[r[1] + "|" + r[2]] = r; });
+    const muMax = Math.max(60, ...Object.values(cell).filter(r => own[r[1]] && theirs[r[2]]).map(r => r[3]));   // the longest pairing sets the scale for the time shading
     const labelW = 262, gridX = 30 + labelW, cw = Math.floor((1050 - gridX) / Math.max(1, colsL.length)), ch = 82, headH = 92, top = 296;
     const heads = colsL.map((t, i) => { const cx = gridX + i * cw + cw / 2;
       return `<text x="${cx}" y="${top + 22}" text-anchor="middle" font-size="22" font-weight="800" fill="${CARD.accent}" ${font}>${t}</text>`
@@ -717,21 +718,21 @@ const GameView = (() => {
       const cells = colsL.map((c, ci) => {
         const r = cell[t + "|" + c], x = gridX + ci * cw;
         if (!r) return `<text x="${x + cw / 2}" y="${y + ch * 0.6}" text-anchor="middle" font-size="22" fill="${CARD.muted}" ${font}>&#8211;</text>`;
-        const [, , , toi, , , gf, ga, xgf, xga] = r, d = xgf - xga, a = Math.min(1, Math.abs(d) / 0.5) * Math.min(1, toi / 180) * 0.55;
+        const [, , , toi, , , gf, ga, xgf, xga] = r, d = xgf - xga, f = Math.min(1, toi / muMax), a = 0.06 + 0.34 * f;
         const col = d > 0 ? CARD.good : d < 0 ? CARD.bad : CARD.ink, share = xgf + xga ? Math.round(100 * xgf / (xgf + xga)) + "%" : "&#8211;";
-        return `${a >= 0.03 ? `<rect x="${x + 3}" y="${y + 3}" width="${cw - 6}" height="${ch - 6}" rx="8" fill="${col}" fill-opacity="${a.toFixed(2)}"/>` : ""}
-          <text x="${x + cw / 2}" y="${y + 30}" text-anchor="middle" font-size="26" font-weight="800" fill="${xgf + xga ? col : CARD.muted}" ${font}>${share}</text>
-          <text x="${x + cw / 2}" y="${y + 54}" text-anchor="middle" font-size="16" fill="${CARD.ink}" ${font}>${xgf.toFixed(2)}&#8211;${xga.toFixed(2)}</text>
-          <text x="${x + cw / 2}" y="${y + 72}" text-anchor="middle" font-size="13" fill="${CARD.muted}" ${font}>${toiStr(toi)}</text>`;
+        return `<rect x="${x + 3}" y="${y + 3}" width="${cw - 6}" height="${ch - 6}" rx="8" fill="${CARD.accent}" fill-opacity="${a.toFixed(2)}"/>
+          <text x="${x + cw / 2}" y="${y + 34}" text-anchor="middle" font-size="${Math.round(22 + 10 * f)}" font-weight="800" fill="${xgf + xga ? col : CARD.muted}" ${font}>${share}</text>
+          <text x="${x + cw / 2}" y="${y + 54}" text-anchor="middle" font-size="13" fill="${CARD.muted}" ${font}>${xgf.toFixed(2)}&#8211;${xga.toFixed(2)}</text>
+          <text x="${x + cw / 2}" y="${y + 72}" text-anchor="middle" font-size="14" font-weight="700" fill="${CARD.ink}" ${font}>${toiStr(toi)}</text>`;
       }).join("");
       return `${ri % 2 === 0 ? `<rect x="30" y="${y}" width="1020" height="${ch}" rx="8" fill="${CARD.row}"/>` : ""}
         <text x="46" y="${y + ch * 0.46}" font-size="26" font-weight="800" fill="${CARD.accent}" ${font}>${t}</text>
         <text x="46" y="${y + ch * 0.46 + 22}" font-size="15" fill="${CARD.ink}" ${font}>${esc(names.length > 34 ? names.slice(0, 33) + "\u2026" : names)}</text>${cells}`;
     }).join("");
     const notes = [`Rows are ${team}'s lines and pairs, columns ${opp}'s, each ranked by ice time this game.`,
-      "Each cell: the row group's expected goals for-against against that group at 5-on-5, and the time they spent against each other.",
+      "Each cell: the share of expected goals, the for-against pair under it, and the time the two groups spent on the ice together.",
       "The big number is expected goal share, for / (for + against): 0.50-0.10 is 83%. Green when ahead, red when behind.",
-      "Short stretches fade out. One game is a small sample.", "Source: NHL play-by-play and shift data."];
+      "Darker, bigger cells are the long matchups; pale ones are short stretches. One game is a small sample.", "Source: NHL play-by-play and shift data."];
     const H = top + headH + rowsL.length * ch + 30 + 22 * notes.length + 18;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 ${H}" width="1080" height="${H}">
       <rect width="1080" height="${H}" fill="${CARD.bg}"/>
@@ -1200,16 +1201,12 @@ const GameView = (() => {
           if (!r) return '<span class="detail-sub">&ndash;</span>';
           const [, , , toi, cf, ca, gf, ga, xgf, xga] = r;
           const [d, txt] = muMetric === "xg" ? [xgf - xga, signed2(xgf - xga)] : muMetric === "cf" ? [cf - ca, `${cf}&ndash;${ca}`] : muMetric === "gs" ? [xgf - xga, xgf + xga ? `${Math.round(100 * xgf / (xgf + xga))}%` : "&ndash;"] : [gf - ga, `${gf}&ndash;${ga}`];
-          return `<span class="mu-toi">${toiStr(toi)}</span><br><span class="${d > 0 ? "pos" : d < 0 ? "neg" : ""}" title="${toiStr(toi)} together &middot; shot attempts ${cf}&ndash;${ca} &middot; goals ${gf}&ndash;${ga} &middot; xG ${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}">${txt}</span>${muMetric === "gs" ? `<br><span class="mu-toi">${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}</span>` : ""}`;
+          const f = Math.min(1, toi / muMax);
+          return `<span class="mu-toi mu-time">${toiStr(toi)}</span><br><span class="${d > 0 ? "pos" : d < 0 ? "neg" : ""}" style="font-size:${(14 + 5 * f).toFixed(1)}px;font-weight:700" title="${toiStr(toi)} together &middot; shot attempts ${cf}&ndash;${ca} &middot; goals ${gf}&ndash;${ga} &middot; xG ${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}">${txt}</span>${muMetric === "gs" ? `<br><span class="mu-toi">${xgf.toFixed(2)}&ndash;${xga.toFixed(2)}</span>` : ""}`;
         };
-        // shade each cell by how lopsided that stretch was in the chosen measure (green: the row's unit ahead, red: behind); short stretches fade out
-        const MU_SCALE = { xg: 0.5, cf: 6, g: 2, gs: 0.5 };
-        const shade = (r) => {
-          if (!r) return "";
-          const [, , , toi, cf, ca, gf, ga, xgf, xga] = r, d = muMetric === "xg" || muMetric === "gs" ? xgf - xga : muMetric === "cf" ? cf - ca : gf - ga;   // expected goals and expected goal share shade alike
-          const a = Math.min(1, Math.abs(d) / MU_SCALE[muMetric]) * Math.min(1, toi / 180) * 0.45;
-          return a < 0.03 ? "" : ` style="background:${d > 0 ? `rgba(79,191,133,${a.toFixed(2)})` : `rgba(226,118,108,${a.toFixed(2)})`}"`;
-        };
+        // time on the ice together sets the weight: the longer two groups played each other, the darker and bigger the cell; the colored number says who won it
+        const muMax = Math.max(60, ...(g.mu || []).filter(r => r[0] === side && own[r[1]] && opp[r[2]]).map(r => r[3]));
+        const shade = (r) => r ? ` style="background:rgba(23,162,162,${(0.05 + 0.3 * Math.min(1, r[3] / muMax)).toFixed(2)})"` : "";
         const head = `<tr><th></th>${colsList.map(t => `<th class="num"><b>${t}</b><br><span class="detail-sub mu-names">${escapeHtml(unitNames(opp[t]))}</span></th>`).join("")}</tr>`;
         const body = rowsList.map(t => `<tr><td><b>${t}</b> <span class="detail-sub">${escapeHtml(unitNames(own[t]))}</span></td>${colsList.map(c => { const r = cell[t + "|" + c]; return `<td class="num mu-cell"${shade(r)}>${fmt(r)}</td>`; }).join("")}</tr>`).join("");
         // the same pairings as a list with every number, longest time together first
