@@ -720,17 +720,18 @@ const GameView = (() => {
         const [, , , toi, , , gf, ga, xgf, xga] = r, d = xgf - xga, a = Math.min(1, Math.abs(d) / 0.5) * Math.min(1, toi / 180) * 0.55;
         const col = d > 0 ? CARD.good : d < 0 ? CARD.bad : CARD.ink, share = xgf + xga ? Math.round(100 * xgf / (xgf + xga)) + "%" : "&#8211;";
         return `${a >= 0.03 ? `<rect x="${x + 3}" y="${y + 3}" width="${cw - 6}" height="${ch - 6}" rx="8" fill="${col}" fill-opacity="${a.toFixed(2)}"/>` : ""}
-          <text x="${x + cw / 2}" y="${y + 34}" text-anchor="middle" font-size="26" font-weight="800" fill="${xgf + xga ? col : CARD.muted}" ${font}>${share}</text>
-          <text x="${x + cw / 2}" y="${y + 56}" text-anchor="middle" font-size="15" fill="${CARD.muted}" ${font}>${toiStr(toi)} &#183; ${gf}&#8211;${ga} G</text>`;
+          <text x="${x + cw / 2}" y="${y + 30}" text-anchor="middle" font-size="26" font-weight="800" fill="${xgf + xga ? col : CARD.muted}" ${font}>${share}</text>
+          <text x="${x + cw / 2}" y="${y + 54}" text-anchor="middle" font-size="16" fill="${CARD.ink}" ${font}>${xgf.toFixed(2)}&#8211;${xga.toFixed(2)}</text>
+          <text x="${x + cw / 2}" y="${y + 72}" text-anchor="middle" font-size="13" fill="${CARD.muted}" ${font}>${toiStr(toi)}</text>`;
       }).join("");
       return `${ri % 2 === 0 ? `<rect x="30" y="${y}" width="1020" height="${ch}" rx="8" fill="${CARD.row}"/>` : ""}
         <text x="46" y="${y + ch * 0.46}" font-size="26" font-weight="800" fill="${CARD.accent}" ${font}>${t}</text>
         <text x="46" y="${y + ch * 0.46 + 22}" font-size="15" fill="${CARD.ink}" ${font}>${esc(names.length > 34 ? names.slice(0, 33) + "\u2026" : names)}</text>${cells}`;
     }).join("");
     const notes = [`Rows are ${team}'s lines and pairs, columns ${opp}'s, each ranked by ice time this game.`,
-      "Each cell is the time the two groups spent on the ice against each other at 5-on-5, then goals for-against.",
-      "The big number is expected goal share: the row's group's share of the expected goals (shot quality) while they were on the ice together,",
-      "green when ahead, red when behind. Short stretches fade out. One game is a small sample.", "Source: NHL play-by-play and shift data."];
+      "Each cell: the row group's expected goals for-against against that group at 5-on-5, and the time they spent against each other.",
+      "The big number is expected goal share, for / (for + against): 0.50-0.10 is 83%. Green when ahead, red when behind.",
+      "Short stretches fade out. One game is a small sample.", "Source: NHL play-by-play and shift data."];
     const H = top + headH + rowsL.length * ch + 30 + 22 * notes.length + 18;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 ${H}" width="1080" height="${H}">
       <rect width="1080" height="${H}" fill="${CARD.bg}"/>
