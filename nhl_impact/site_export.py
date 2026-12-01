@@ -544,6 +544,19 @@ def attach_game_logs(team_data: dict, games: list[dict]) -> None:
         v = _sum_cells(cells, sits)
         return v[ti[field]] if v else 0
 
+    # the result of each game from each team's side ("W 3-2", "L 2-3 OT"), added to every player's game log and goalie log row
+    result_of = {}
+    for g in games:
+        tail = "" if g["outcome"] in (None, "REG") else " " + g["outcome"]
+        for side, mine, theirs in (("home", g["home_score"], g["away_score"]), ("away", g["away_score"], g["home_score"])):
+            result_of[(g["id"], g[side])] = f"{'W' if mine > theirs else 'L'} {mine}-{theirs}{tail}"
+    for team, shard in team_data.items():
+        for p in shard["players"].values():
+            for row in p.get("game_log", []) + p.get("goalie_log", []):
+                r_ = result_of.get((row["gid"], row.get("team") or team))
+                if r_:
+                    row["res"] = r_
+
     # each goalie's line for each game, from the goalie logs already on the shard
     goalie_by_game: dict[str, dict[int, tuple]] = {}
     for team, shard in team_data.items():

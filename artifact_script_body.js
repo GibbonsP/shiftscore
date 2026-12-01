@@ -1305,16 +1305,17 @@ function goalieStartsHtml(log) {
 }
 function goalieLogTable(log) {
   return statTable(
-    [{ label: "Date" }, { label: "Opponent" }, { label: "Shots", num: true }, { label: "Goals", num: true }, { label: "Sv%", num: true },
+    [{ label: "Date" }, { label: "Opponent" }, { label: "Result" }, { label: "Shots", num: true }, { label: "Goals", num: true }, { label: "Sv%", num: true },
      { label: "xGA", num: true }, { label: "GSAx", num: true }, { label: "Grade" }],
     log.slice().reverse().map(g => { const gr = goalieGrade(g.gsax), tags = goalieTags(g);
-      return [gameLink(g.gid, g.home, g.date), `${g.loc} ${g.opp}`, g.sf, g.ga, g.sf ? (1 - g.ga / g.sf).toFixed(3) : "&ndash;", g.xga.toFixed(2), scoreCell(g.gsax),
+      return [gameLink(g.gid, g.home, g.date), `${g.loc} ${g.opp}`, resultCell(g.res), g.sf, g.ga, g.sf ? (1 - g.ga / g.sf).toFixed(3) : "&ndash;", g.xga.toFixed(2), scoreCell(g.gsax),
         gradeChip(gr) + tags.map(t => ` <span class="grade-tag">${t}</span>`).join("")]; }));
 }
 
 // A goalie's season summary: results (record in starts, shots, goals, save percentage against what the shots were worth, goals against
 // average, expected goals against, goals saved above expected), then rates and results by shot danger. Skater numbers (goals, assists, Game
 // Score) do not apply to a goalie.
+const resultCell = (r) => r ? `<span class="${r[0] === "W" ? "pos" : "neg"}">${r}</span>` : "&ndash;";   // a game result like "W 3-2" or "L 2-3 OT"
 function goalieSummaryHtml(p, row) {
   const s = p.summary, log = p.goalie_log || [], d = p.danger || [];
   const gp = row ? row.gp : log.length, starts = log.filter(x => !x.relief), w = starts.filter(x => x.win).length;
@@ -1404,9 +1405,9 @@ function playerDetailHtml(playerId, teamData, sec, tm) {
   })() : "";
   const takesDraws = p.game_log.some(g => g.fow || g.fol);   // a column only for players who take faceoffs
   const log = statTable(
-    [{ label: "Date" }, { label: "Team" }, { label: "Opp" }, { label: "TOI", num: true }, { label: "G", num: true }, { label: "A1", num: true }, { label: "A2", num: true }, { label: "Raw", num: true },
+    [{ label: "Date" }, { label: "Team" }, { label: "Opp" }, { label: "Result" }, { label: "TOI", num: true }, { label: "G", num: true }, { label: "A1", num: true }, { label: "A2", num: true }, { label: "Raw", num: true },
      { label: "QoC", num: true }, { label: "QoT", num: true }, { label: "Adjusted", num: true }, { label: "ixG", num: true }, ...(takesDraws ? [{ label: "FO W&ndash;L", num: true }, { label: "FO%", num: true }] : []), { label: "Line / pair" }],
-    p.game_log.map(g => [gameLink(g.gid, g.home, g.date), teamLink(g.team), g.opp ? `<span class="detail-sub">${escapeHtml(g.loc || "")}</span> ${teamLink(g.opp)}` : "&ndash;", g.toi ? toiStr(g.toi) : "&ndash;", g.goals, g.a1, g.a2, gsCell(g.raw, gsKind(posHere, false), false),
+    p.game_log.map(g => [gameLink(g.gid, g.home, g.date), teamLink(g.team), g.opp ? `<span class="detail-sub">${escapeHtml(g.loc || "")}</span> ${teamLink(g.opp)}` : "&ndash;", resultCell(g.res), g.toi ? toiStr(g.toi) : "&ndash;", g.goals, g.a1, g.a2, gsCell(g.raw, gsKind(posHere, false), false),
       g.qoc, g.qot, gsCell(g.adjusted, "adj", true), g.ixg,
       ...(takesDraws ? [g.fow || g.fol ? `${g.fow}&ndash;${g.fol}` : "&ndash;", pctOf(g.fow || 0, g.fol || 0)] : []),
       // the line or pair he spent the most time with that night, graded against the same slot in every game since 2024-25
