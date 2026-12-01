@@ -2769,12 +2769,14 @@ function buildPage() {
     btn.textContent = tab.label;
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", "false");
-    // a tab button always opens that tab's list: a unit, team or player page left open on it earlier (before you went Back or followed a link elsewhere)
-    // must not come back when you click the tab
+    // a tab button always opens that tab fresh, at its own front page: a unit, team, player or game page left open on it earlier, a filter, a
+    // sort, an open live game or a day picked on Home must not come back when you click the tab
     btn.addEventListener("click", () => {
-      const st = specialState[tab.key];
-      if (tab.special && st && st.mode && st.mode !== "list") {
-        st.mode = "list"; replaceNextSync = false;
+      if (tab.special) {
+        replaceNextSync = false;
+        specialState[tab.key] = freshState()[tab.key];
+        const box = document.querySelector("#panel-" + tab.key + " .search"); if (box) box.value = "";
+        if (tab.key === "home" && LIVE.selected !== null) { LIVE.selected = null; if (LIVE.unsubGame) { LIVE.unsubGame(); LIVE.unsubGame = null; } LIVE.view = null; }
         selectTab(tab.key); renderSpecialPanel(tab.key);
       } else selectTab(tab.key);
     });

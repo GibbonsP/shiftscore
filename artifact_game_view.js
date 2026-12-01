@@ -650,9 +650,11 @@ const GameView = (() => {
   function linesCardSvg(g, side, logoUri) {
     const team = g[side], font = CARD_FONT, esc = escapeHtml;
     const last = (id) => { const r = g.sk[side].find(x => x[0] === id); return r ? String(r[1]).split(" ").slice(-1)[0] : "?"; };
-    const slots = (type, n, tag) => g.units.filter(u => u[0] === team && u[1] === type).sort((a, b) => b[2] - a[2]).slice(0, n)
-      .map((u, i) => ({ slot: tag + (i + 1), u, tier: unitTier(u[12], tag + (i + 1)) }));
-    const lines = slots("line", 4, "L"), pairs = slots("pair", 3, "P");
+    // the usual four lines and three pairs by ice time, plus any extra group that played 6+ minutes together (a coach who shuffles the groups
+    // mid-game can leave a bad pairing in fourth place by time); extras are graded against the lowest standard slot's cutoffs
+    const slots = (type, n, tag, cap) => g.units.filter(u => u[0] === team && u[1] === type).sort((a, b) => b[2] - a[2]).slice(0, cap).filter((u, i) => i < n || u[2] >= 360)
+      .map((u, i) => ({ slot: tag + (i + 1), u, tier: unitTier(u[12], tag + Math.min(i + 1, n)) }));
+    const lines = slots("line", 4, "L", 6), pairs = slots("pair", 3, "P", 5);
     const goalies = g.gl.filter(x => x[2] === team).map(x => ({ x, gg: gradeForGoalie(g, x) })).filter(o => o.gg).sort((a, b) => (a.gg.relief - b.gg.relief) || (b.gg.sf - a.gg.sf));
     const GC = { great: GS_CARD_COLORS[5], quality: GS_CARD_COLORS[4], average: GS_CARD_COLORS[3], bad: GS_CARD_COLORS[1], blown: GS_CARD_COLORS[0] };
     const rh = 86, colSlot = 46, colNames = 104, colToi = 560, colG = 650, colXg = 770, colScore = 880, chipX = 906, chipW = 144;
@@ -682,7 +684,8 @@ const GameView = (() => {
       : "";
     const y1 = 296, y2 = y1 + 50 + lines.length * rh + 56, y3 = y2 + 50 + pairs.length * rh + 56;
     const keyY = (goalies.length ? y3 + 50 + goalies.length * rh : y2 + 50 + pairs.length * rh) + 40;
-    const notes = ["Lines and pairs are the exact groups on the ice together at even strength, ranked by time together this game.",
+    const notes = ["Lines and pairs are the exact groups on the ice together at even strength, ranked by time together this game. Any extra group with 6+ minutes is added",
+      "(L5, P4 and so on) and graded against the last regular slot.",
       "Power-play and penalty-kill units are not included (they are under Lines & special teams on the game page).",
       "Unit Score: how the unit did on chances, goals and shots while together; 0 is an average game. GF-GA: goals for and against.",
       "xGF-xGA: expected goals for and against. Grade: where the Unit Score falls among every line or pair in that slot,",
