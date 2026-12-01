@@ -13,6 +13,7 @@ import json
 from collections import defaultdict
 
 from .game_info import game_results
+from .matchups import slotted
 from .game_slices import cell_index, compute_game_slices, team_situation
 from .unit_pages import order_players, player_slots, unit_key
 from .gamescore import WEIGHTS, game_score_parts
@@ -259,14 +260,14 @@ def build_games(conn, unit_keys: set | None = None, pipeline=None) -> list[dict]
                 }
             )
 
-        # matchups as rows [side, own slot, opposing slot, toi, cf, ca, gf, ga, xgf, xga]; a slot is L1-L4 / P1-P3 (rank by ice time among the
-        # team's lines or pairs that game, the same ranking the page uses for grades), side is 0 for the away team and 1 for the home team
+        # matchups as rows [side, own slot, opposing slot, toi, cf, ca, gf, ga, xgf, xga]; a slot is L1-L4 / P1-P3, plus L5-L6 / P4-P5 for extra
+        # groups with 6+ minutes (rank by ice time among the team's lines or pairs that game, the same ranking the page uses for grades), side is 0 for the away team and 1 for the home team
         slot_of_unit = {}
-        for ut_, n_ in (("line", 4), ("pair", 3)):
+        for ut_ in ("line", "pair"):
             for tid_ in (home_id, away_id):
-                ranked = sorted([u for u in unit_rows.get(game_id, []) if u[1] == tid_ and u[2] == ut_], key=lambda u: -u[4])[:n_]
-                for i_, u in enumerate(ranked):
-                    slot_of_unit[(tid_, ut_, u[3])] = ("L" if ut_ == "line" else "P") + str(i_ + 1)
+                mine = [u for u in unit_rows.get(game_id, []) if u[1] == tid_ and u[2] == ut_]
+                for i_, u in enumerate(slotted([(u[4], u) for u in mine], ut_)):
+                    slot_of_unit[(tid_, ut_, u[1][3])] = ("L" if ut_ == "line" else "P") + str(i_ + 1)
         matchups = []
         for _g, tid, ut, pids, ot, opids, toi, cf, ca, gf, ga, xgf, xga in matchup_rows.get(game_id, []):
             a_, b_ = slot_of_unit.get((tid, ut, pids)), slot_of_unit.get((home_id if tid == away_id else away_id, ot, opids))

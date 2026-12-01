@@ -41,6 +41,11 @@ const UNIT_CUTS = {
 };
 const unitTier = (v, slot) => { const cuts = UNIT_CUTS[slot]; let t = 0; while (t < cuts.length && v >= cuts[t]) t += 1; return t; };
 // the grade chip for a line or pair's Unit Score in one game, by the slot it held (L1-L4, P1-P3); "-" for any other unit
+// the groups that hold a slot in a game: the usual four lines and three pairs by ice time plus any extra group with 6+ minutes together (up to six
+// lines and five pairs); the backend keeps matchup rows for exactly these (nhl_impact/matchups.py)
+const slotUnitsFor = (units, team) => { const m = {}; [["line", 4, 6, "L"], ["pair", 3, 5, "P"]].forEach(([t, n, cap, tag]) =>
+  units.filter(u => u[0] === team && u[1] === t).sort((a, b) => b[2] - a[2]).slice(0, cap).filter((u, i) => i < n || u[2] >= 360).forEach((u, i) => { m[tag + (i + 1)] = u; })); return m; };
+const MU_SLOTS = ["L1", "L2", "L3", "L4", "L5", "L6", "P1", "P2", "P3", "P4", "P5"];
 const unitGradeHtml = (score, slot) => (slot && UNIT_CUTS[slot] ? `<span class="gs gs-t${unitTier(score, slot)}" title="Graded against every ${slot} since 2024-25">${GS_TIER_NAME[unitTier(score, slot)]}</span>` : "&ndash;");
 // the slot a unit held in a game: its rank by ice time among its team's lines or pairs that game (null beyond L4 / P3)
 function unitSlotInGame(g, u) {
@@ -706,16 +711,15 @@ const GameView = (() => {
   function matchupsCardSvg(g, side, logoUri) {
     const team = g[side], oppSide = side === "away" ? "home" : "away", opp = g[oppSide], font = CARD_FONT, esc = escapeHtml, sideIx = side === "away" ? 0 : 1;
     const last = (id) => { const r = g.sk.home.concat(g.sk.away).find(x => x[0] === id); return r ? String(r[1]).split(" ").slice(-1)[0] : "?"; };
-    const slotUnits = (tm) => { const m = {}; [["line", 4, "L"], ["pair", 3, "P"]].forEach(([t, n, tag]) =>
-      g.units.filter(u => u[0] === tm && u[1] === t).sort((a, b) => b[2] - a[2]).slice(0, n).forEach((u, i) => { m[tag + (i + 1)] = u; })); return m; };
-    const own = slotUnits(team), theirs = slotUnits(opp), SLOTS = ["L1", "L2", "L3", "L4", "P1", "P2", "P3"];
+    const slotUnits = (tm) => slotUnitsFor(g.units, tm);
+    const own = slotUnits(team), theirs = slotUnits(opp), SLOTS = MU_SLOTS;
     const rowsL = SLOTS.filter(t => own[t]), colsL = SLOTS.filter(t => theirs[t]);
     const cell = {}; (g.mu || []).filter(r => r[0] === sideIx).forEach(r => { cell[r[1] + "|" + r[2]] = r; });
     const muMax = Math.max(60, ...Object.values(cell).filter(r => own[r[1]] && theirs[r[2]]).map(r => r[3]));   // the longest pairing sets the scale for the time shading
-    const labelW = 262, gridX = 30 + labelW, cw = Math.floor((1050 - gridX) / Math.max(1, colsL.length)), ch = 82, headH = 92, top = 296;
+    const labelW = 262, gridX = 30 + labelW, cw = Math.floor((1050 - gridX) / Math.max(1, colsL.length)), ch = 82, headH = 92, top = 296, kz = Math.min(1, cw / 100);   // many columns (extra groups): shrink the text to fit
     const heads = colsL.map((t, i) => { const cx = gridX + i * cw + cw / 2;
       return `<text x="${cx}" y="${top + 22}" text-anchor="middle" font-size="22" font-weight="800" fill="${CARD.accent}" ${font}>${t}</text>`
-        + theirs[t][3].slice(0, 3).map((id, k) => `<text x="${cx}" y="${top + 42 + k * 17}" text-anchor="middle" font-size="14" fill="${CARD.muted}" ${font}>${esc(last(id))}</text>`).join(""); }).join("");
+        + theirs[t][3].slice(0, 3).map((id, k) => `<text x="${cx}" y="${top + 42 + k * 17}" text-anchor="middle" font-size="${Math.round(14 * kz)}" fill="${CARD.muted}" ${font}>${esc(last(id))}</text>`).join(""); }).join("");
     const body = rowsL.map((t, ri) => {
       const y = top + headH + ri * ch, names = own[t][3].map(last).join(", ");
       const cells = colsL.map((c, ci) => {
@@ -724,15 +728,15 @@ const GameView = (() => {
         const [, , , toi, , , gf, ga, xgf, xga] = r, d = xgf - xga, f = Math.min(1, toi / muMax), a = 0.06 + 0.34 * f;
         const col = d > 0 ? CARD.good : d < 0 ? CARD.bad : CARD.ink, share = xgf + xga ? Math.round(100 * xgf / (xgf + xga)) + "%" : "&#8211;";
         return `<rect x="${x + 3}" y="${y + 3}" width="${cw - 6}" height="${ch - 6}" rx="8" fill="${CARD.accent}" fill-opacity="${a.toFixed(2)}"/>
-          <text x="${x + cw / 2}" y="${y + 34}" text-anchor="middle" font-size="${Math.round(22 + 10 * f)}" font-weight="800" fill="${xgf + xga ? col : CARD.muted}" ${font}>${share}</text>
-          <text x="${x + cw / 2}" y="${y + 54}" text-anchor="middle" font-size="13" fill="${CARD.muted}" ${font}>${xgf.toFixed(2)}&#8211;${xga.toFixed(2)}</text>
-          <text x="${x + cw / 2}" y="${y + 72}" text-anchor="middle" font-size="14" font-weight="700" fill="${CARD.ink}" ${font}>${toiStr(toi)}</text>`;
+          <text x="${x + cw / 2}" y="${y + 34}" text-anchor="middle" font-size="${Math.round((22 + 10 * f) * Math.max(0.72, kz))}" font-weight="800" fill="${xgf + xga ? col : CARD.muted}" ${font}>${share}</text>
+          <text x="${x + cw / 2}" y="${y + 54}" text-anchor="middle" font-size="${Math.round(13 * Math.max(0.8, kz))}" fill="${CARD.muted}" ${font}>${xgf.toFixed(2)}&#8211;${xga.toFixed(2)}</text>
+          <text x="${x + cw / 2}" y="${y + 72}" text-anchor="middle" font-size="${Math.round(14 * Math.max(0.8, kz))}" font-weight="700" fill="${CARD.ink}" ${font}>${toiStr(toi)}</text>`;
       }).join("");
       return `${ri % 2 === 0 ? `<rect x="30" y="${y}" width="1020" height="${ch}" rx="8" fill="${CARD.row}"/>` : ""}
         <text x="46" y="${y + ch * 0.46}" font-size="26" font-weight="800" fill="${CARD.accent}" ${font}>${t}</text>
         <text x="46" y="${y + ch * 0.46 + 22}" font-size="15" fill="${CARD.ink}" ${font}>${esc(names.length > 34 ? names.slice(0, 33) + "\u2026" : names)}</text>${cells}`;
     }).join("");
-    const notes = [`Rows are ${team}'s lines and pairs, columns ${opp}'s, each ranked by ice time this game.`,
+    const notes = [`Rows are ${team}'s lines and pairs, columns ${opp}'s, each ranked by ice time this game (groups with 6+ minutes beyond the usual 4 and 3 are added).`,
       "Each cell: the share of expected goals, the for-against pair under it, and the time the two groups spent on the ice together.",
       "The big number is expected goal share, for / (for + against): 0.50-0.10 is 83%. Green when ahead, red when behind.",
       "Darker, bigger cells are the long matchups; pale ones are short stretches. One game is a small sample.", "Source: NHL play-by-play and shift data."];
@@ -1191,9 +1195,8 @@ const GameView = (() => {
       // the ice and, under it, how that stretch went in the chosen measure.
       const MU_METRICS = [["gs", "Expected goal share"], ["xg", "Expected goals"], ["cf", "Shot attempts"], ["g", "Goals"]];
       const muMetric = state.mu || "gs";
-      const muSlots = ["L1", "L2", "L3", "L4", "P1", "P2", "P3"];
-      const slotUnitsOf = (team) => { const m = {}; [["line", 4, "L"], ["pair", 3, "P"]].forEach(([t, n, tag]) =>
-        g.units.filter(u => u[0] === team && u[1] === t).sort((a, b) => b[2] - a[2]).slice(0, n).forEach((u, i) => { m[tag + (i + 1)] = u; })); return m; };
+      const muSlots = MU_SLOTS;
+      const slotUnitsOf = (team) => slotUnitsFor(g.units, team);
       const unitNames = (u) => u[3].map(id => String(names[id] || id).split(" ").slice(-1)[0]).join(", ");
       const matchupFor = (sd) => {
         const side = sd === "away" ? 0 : 1, own = slotUnitsOf(g[sd]), opp = slotUnitsOf(g[sd === "away" ? "home" : "away"]);

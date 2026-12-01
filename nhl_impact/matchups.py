@@ -116,15 +116,13 @@ def compute_game_matchups(conn, game_id: int) -> int:
         if us and ud:
             credit(st, us, defender, ud, {"xgf": float(dp)}, {"xga": float(dp)})
 
-    # keep only the units that held a slot that game (the four forward lines and three pairs with the most ice time, as the site ranks
-    # them), so the table stays small: the page shows L1-L4 and P1-P3 against each other
+    # keep only the units that held a slot that game (the four forward lines and three pairs with the most ice time, as the site ranks them, and
+    # any extra group with 6+ minutes), so the table stays small
     top = set()
     for tid in (home_id, away_id):
-        for utype, n in (("line", 4), ("pair", 3)):
-            for (pids,) in conn.execute(
-                "SELECT player_ids FROM unit_game_stats WHERE game_id = ? AND team_id = ? AND unit_type = ? ORDER BY toi_sec DESC LIMIT ?",
-                (game_id, tid, utype, n),
-            ):
+        for utype in ("line", "pair"):
+            rows = conn.execute("SELECT toi_sec, player_ids FROM unit_game_stats WHERE game_id = ? AND team_id = ? AND unit_type = ?", (game_id, tid, utype)).fetchall()
+            for _toi, pids in slotted(rows, utype):
                 top.add((tid, utype, pids))
     acc = {k: v for k, v in acc.items() if (k[0], k[1], k[2]) in top and (home_id if k[0] == away_id else away_id, k[3], k[4]) in top}
 
@@ -167,6 +165,18 @@ def backfill(conn, max_seconds: float | None = None) -> int:
         if n % 200 == 0:
             print(f"  matchups: {n} games", flush=True)
     return n
+
+
+# which groups hold a slot in a game: the usual four lines and three pairs by ice time, plus any extra group with 6+ minutes together (up to
+# six lines and five pairs), so a coach's mid-game shuffle doesn't hide a pairing; the site's cards and tables use the same rule
+EXTRA_MIN_SEC = 360
+SLOT_COUNT = {"line": (4, 6), "pair": (3, 5)}
+
+
+def slotted(rows, utype):
+    """rows: (toi_sec, ...) for one team's lines or pairs in a game -> the ones holding a slot, longest first."""
+    n, cap = SLOT_COUNT[utype]
+    return [r for i, r in enumerate(sorted(rows, key=lambda r: -r[0])[:cap]) if i < n or r[0] >= EXTRA_MIN_SEC]
 
 
 def season_vs_by_unit(conn) -> dict:
