@@ -46,6 +46,25 @@ const unitTier = (v, slot) => { const cuts = UNIT_CUTS[slot]; let t = 0; while (
 const slotUnitsFor = (units, team) => { const m = {}; [["line", 4, 6, "L"], ["pair", 3, 5, "P"]].forEach(([t, n, cap, tag]) =>
   units.filter(u => u[0] === team && u[1] === t).sort((a, b) => b[2] - a[2]).slice(0, cap).filter((u, i) => i < n || u[2] >= 360).forEach((u, i) => { m[tag + (i + 1)] = u; })); return m; };
 const MU_SLOTS = ["L1", "L2", "L3", "L4", "L5", "L6", "P1", "P2", "P3", "P4", "P5"];
+// each team's two main colors, for telling the teams apart in side-by-side tables (the first is used unless the two teams' are too alike)
+const TEAM_COLORS = { ANA: ["#F47A38", "#B9975B"], BOS: ["#FFB81C", "#555555"], BUF: ["#003087", "#FFB81C"], CAR: ["#CE1126", "#555555"], CBJ: ["#002654", "#CE1126"], CGY: ["#D2001C", "#FAAF19"],
+  CHI: ["#CF0A2C", "#555555"], COL: ["#6F263D", "#236192"], DAL: ["#006847", "#8F8F8C"], DET: ["#CE1126", "#888888"], EDM: ["#041E42", "#FF4C00"], FLA: ["#041E42", "#C8102E"],
+  LAK: ["#8A9498", "#555555"], MIN: ["#154734", "#A6192E"], MTL: ["#AF1E2D", "#192168"], NJD: ["#CE1126", "#555555"], NSH: ["#FFB81C", "#041E42"], NYI: ["#00539B", "#F47D30"],
+  NYR: ["#0038A8", "#CE1126"], OTT: ["#C8102E", "#C69214"], PHI: ["#F74902", "#555555"], PIT: ["#FFB81C", "#555555"], SEA: ["#001628", "#68A2B9"], SJS: ["#006D75", "#EA7200"],
+  STL: ["#002F87", "#FCB514"], TBL: ["#002868", "#888888"], TOR: ["#00205B", "#6C9BD6"], UTA: ["#6CACE4", "#333333"], VAN: ["#00205B", "#00843D"], VGK: ["#B4975A", "#333F42"],
+  WPG: ["#041E42", "#004C97"], WSH: ["#C8102E", "#041E42"] };
+const hexRgb = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const colorGap = (a, b) => { const x = hexRgb(a), y = hexRgb(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+// [away color, home color]: team colors, the home team's second color (or a lighter tint of its first) when the two would look the same
+function teamPairColors(away, home) {
+  const A = TEAM_COLORS[away] || ["#2e8bd9", "#2e8bd9"], H = TEAM_COLORS[home] || ["#e8923a", "#e8923a"], FAR = 170;
+  // first choice: both primaries; then the home team's second color, then the away team's second color
+  for (const [x, y] of [[A[0], H[0]], [A[0], H[1]], [A[1], H[0]], [A[1], H[1]]]) if (colorGap(x, y) > FAR) return [x, y];
+  const [r, g2, b] = hexRgb(H[0]);
+  return [A[0], "#" + [r, g2, b].map(v => Math.round(v + (255 - v) * 0.5).toString(16).padStart(2, "0")).join("")];
+}
+// white or near-black text for a pill of this color
+const pillText = (hex) => { const [r, g, b] = hexRgb(hex); return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#10202e" : "#ffffff"; };
 const unitGradeHtml = (score, slot) => (slot && UNIT_CUTS[slot] ? `<span class="gs gs-t${unitTier(score, slot)}" title="Graded against every ${slot} since 2024-25">${GS_TIER_NAME[unitTier(score, slot)]}</span>` : "&ndash;");
 // the slot a unit held in a game: its rank by ice time among its team's lines or pairs that game (null beyond L4 / P3)
 function unitSlotInGame(g, u) {
@@ -1495,10 +1514,11 @@ const GameView = (() => {
           const show = (v) => (v === null ? "&ndash;" : fmt(v));
           return `<td class="num"><span class="bd-a${lead === "a" ? " bd-lead" : ""}">${show(av)}</span> <span class="detail-sub">&ndash;</span> <span class="bd-h${lead === "h" ? " bd-lead" : ""}">${show(hv)}</span></td>`;
         }).join("")}</tr>`).join("")).join("");
+        const [ca, ch] = teamPairColors(g.away, g.home), bdStyle = `--bd-a:${ca};--bd-h:${ch};--bd-at:${pillText(ca)};--bd-ht:${pillText(ch)}`;
         const chips = `<div class="chips gv-teampick" role="group" aria-label="Situation">${BSITS.map(([k, label]) => `<button type="button" class="chip" aria-pressed="${bsit[0] === k}" data-gv-bsit="${k}">${label}</button>`).join("")}</div>`;
         return `<div class="detail-h3">By period and situation</div>${chips}
-          <div class="table-scroll"><table class="bd-table"><thead><tr><th><span class="bd-tag bd-a">${escapeHtml(g.away)}</span> <span class="bd-vs">at</span> <span class="bd-tag bd-h">${escapeHtml(g.home)}</span></th>${cols.map(([label]) => `<th class="num">${label}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-          <div class="panel-caption">${bsit[0] === "pp" ? "Each team's own power play: the time and chances it had with the man advantage." : bsit[0] === "pk" ? "Each team's own penalty kill: the time and chances for it while short-handed." : "Each cell reads away team, then home team, in the colors shown at the top left. The team with more is bold (not shown for time on ice or giveaways)."} Shots, attempts and expected goals count only the chosen situation.</div>`;
+          <div class="table-scroll"><table class="bd-table" style="${bdStyle}"><thead><tr><th><span class="bd-tag bd-a">${escapeHtml(g.away)}</span> <span class="bd-vs">at</span> <span class="bd-tag bd-h">${escapeHtml(g.home)}</span></th>${cols.map(([label]) => `<th class="num">${label}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="panel-caption">${bsit[0] === "pp" ? "Each team's own power play: the time and chances it had with the man advantage." : bsit[0] === "pk" ? "Each team's own penalty kill: the time and chances for it while short-handed." : "Each cell reads away team, then home team, in the team colors shown at the top left (when the two teams' colors are too alike, one uses its second color). The team with more is bold (not shown for time on ice or giveaways)."} Shots, attempts and expected goals count only the chosen situation.</div>`;
       })();
       let pane = "";
       if (tab === "summary") pane = `${gameStory.verdict}
