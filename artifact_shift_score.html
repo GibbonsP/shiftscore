@@ -1085,6 +1085,16 @@ table.auto-sort thead tr:last-child th:hover { text-decoration: underline; }
 .rv-legend .mid::before { background: color-mix(in srgb, var(--ink) 6%, var(--surface)); border: 1px dashed var(--muted); }
 .rv-legend .key i { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 1px 5px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 9%, transparent); margin-right: 4px; }
 @media (max-width: 760px) {
+  .bd-table td, .bd-table th { padding: 8px 9px; font-size: 13px; }
+  .bd-table td:first-child, .bd-table th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); max-width: 8.5em; white-space: normal; }
+  .bd-table th:first-child { background: #0e1f3d; }
+  .bd-table tr.bd-group td { padding-top: 8px; padding-bottom: 4px; position: static; background: transparent; max-width: none; }
+  .mu-table td, .mu-table th { padding: 6px 5px; }
+  .mu-table td:first-child { white-space: normal; max-width: 6.6em; min-width: 5.6em; position: sticky; left: 0; z-index: 1; background: var(--surface); font-size: 13px; }
+  .mu-table td:first-child .detail-sub { display: block; font-size: 11px; line-height: 1.2; }
+  .mu-table .mu-names { max-width: 6.2em; font-size: 10px; }
+  .mu-cell { min-width: 3.9em; font-size: 12.5px; }
+  .bd-gl { position: sticky; left: 9px; display: inline-block; white-space: nowrap; }
   .rv-matrix { grid-template-columns: 1fr; gap: 8px; }
   .rv-axis-top, .rv-corner, .rv-colhead, .rv-rowhead { display: none; }
   .rv-legend { margin-left: 0; }

@@ -1490,7 +1490,7 @@ const GameView = (() => {
             ["Takeaways", num("tk"), String], ["Giveaways", num("gv"), String, "none"]]],
         ];
         const val = (side, pidx, fn) => { const t = cell(side, pidx), v = fn(t); return v === null || v === undefined ? null : v; };
-        const rows = GROUPS.map(([title, list]) => `<tr class="bd-group"><td colspan="${cols.length + 1}">${title}</td></tr>` + list.map(([label, fn, fmt, mode]) => `<tr><td>${label}</td>${cols.map(([, pidx]) => {
+        const rows = GROUPS.map(([title, list]) => `<tr class="bd-group"><td colspan="${cols.length + 1}"><span class="bd-gl">${title}</span></td></tr>` + list.map(([label, fn, fmt, mode]) => `<tr><td>${label}</td>${cols.map(([, pidx]) => {
           const av = val("away", pidx, fn), hv = val("home", pidx, fn), lead = mode === "none" || av === null || hv === null ? "" : av > hv ? "a" : hv > av ? "h" : "";
           const show = (v) => (v === null ? "&ndash;" : fmt(v));
           return `<td class="num"><span${lead === "a" ? ' class="bd-lead"' : ""}>${show(av)}</span> <span class="detail-sub">&ndash;</span> <span${lead === "h" ? ' class="bd-lead"' : ""}>${show(hv)}</span></td>`;
