@@ -6,6 +6,19 @@ from PIL import Image, ImageDraw
 mark = Image.open("brand/shiftscore-mark.png")
 lockup = Image.open("brand/shiftscore-lockup.png")
 
+def lift_navy(im, rgb=(52, 112, 200)):
+    """The S is navy, which disappears on the site's dark navy header, the home-screen icon and dark browser tabs: recolor the navy to a
+    royal blue that holds up on dark and light backgrounds (the black puck is left alone)."""
+    import numpy as np
+    a = np.asarray(im.convert("RGBA")).astype(float)
+    d = np.sqrt(((a[..., :3] - np.array([1, 43, 90])) ** 2).sum(axis=2))
+    w = np.clip(1 - (d - 25) / 45, 0, 1) * (a[..., 3] > 0)
+    h, wd = w.shape
+    w[int(h * 0.66):, int(wd * 0.68):] = 0           # the puck
+    for c in range(3):
+        a[..., c] = a[..., c] * (1 - w) + rgb[c] * w
+    return Image.fromarray(a.astype("uint8"), "RGBA")
+
 def fit(im, w, h):
     s = min(w / im.width, h / im.height)
     return im.resize((max(1, round(im.width * s)), max(1, round(im.height * s))), Image.LANCZOS)
@@ -16,10 +29,11 @@ def square(im, size, bg=None, pad=0.08):
     canvas.paste(m, ((size - m.width) // 2, (size - m.height) // 2), m)
     return canvas
 
-header = fit(mark, 400, 300)
+dark_mark = lift_navy(mark)       # for the dark navy header, the icons and tabs; the link preview keeps the original on its light card
+header = fit(dark_mark, 400, 300)
 header.save("brand/header-mark.png", optimize=True)
-square(mark, 64, pad=0.02).save("brand/favicon.png")
-square(mark, 180, bg=(10, 31, 61, 255), pad=0.1).convert("RGB").save("brand/apple-touch-icon.png")
+square(dark_mark, 64, pad=0.02).save("brand/favicon.png")
+square(dark_mark, 180, bg=(10, 31, 61, 255), pad=0.1).convert("RGB").save("brand/apple-touch-icon.png")
 square(mark, 512, pad=0.04).save("brand/logo-mark-512.png")
 
 W, H = 1200, 630
