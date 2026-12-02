@@ -970,6 +970,8 @@ const GameView = (() => {
       if (tab) { state.tab = tab.dataset.gvTab; renderBody(); if (links.onNav) links.onNav(); return; }
       const tm2 = ev.target.closest("button[data-gv-team]");
       if (tm2) { state.team = tm2.dataset.gvTeam; renderBody(); return; }
+      const bsb = ev.target.closest("button[data-gv-bsit]");
+      if (bsb) { state.bsit = bsb.dataset.gvBsit; renderBody(); return; }
       const mub = ev.target.closest("button[data-gv-mu]");
       if (mub) { state.mu = mub.dataset.gvMu; renderBody(); return; }
       const kb = ev.target.closest("button[data-gv-kind]");
@@ -1470,12 +1472,29 @@ const GameView = (() => {
       const teamSides = teamSel === "both" ? ["away", "home"] : [teamSel];
       const teamPicker = `<div class="chips gv-teampick" role="group" aria-label="Team">${[["away", g.away], ["home", g.home], ["both", "Both teams"]].map(([k, label]) => `<button type="button" class="chip" aria-pressed="${teamSel === k}" data-gv-team="${k}">${escapeHtml(label)}</button>`).join("")}</div>`;
       topEl.innerHTML = `${line}${liveNote}${noShiftsNote}`;
+      // --- breakdown by period and situation: each team's numbers side by side, one column per period and a total, for the situation picked
+      const BSITS = [["all", "All situations", [0, 1, 2, 3, 4]], ["ev", "Even strength", [0, 1]], ["5v5", "5v5", [0]], ["pp", "Power play", [2]], ["pk", "Penalty kill", [3]]];
+      const bsit = BSITS.find(x => x[0] === state.bsit) || BSITS[0];
+      const breakdown = (() => {
+        const cols = periods.slice(0, 4).map((label, i) => [label, [i]]).concat([["Total", periods.slice(0, 4).map((_, i) => i)]]);
+        const cell = (side, pidx) => named(sum(g.tc[side], TF, pidx, bsit[2]), TF);
+        const METRICS = [["Time on ice", "toi", toiStr], ["Goals", "goals", String], ["Shots on goal", "sog", String], ["Shot attempts", "attempts", String],
+          ["Expected goals", "xgf", v => v.toFixed(2)], ["High-danger shots", "hdc", String]];
+        const rows = METRICS.map(([label, f, fmt]) => `<tr><td>${label}</td>${cols.map(([, pidx]) => {
+          const a = cell("away", pidx)[f], h = cell("home", pidx)[f], lead = f === "toi" ? "" : a > h ? "a" : h > a ? "h" : "";
+          return `<td class="num"><span${lead === "a" ? ' class="bd-lead"' : ""}>${fmt(a)}</span> <span class="detail-sub">&ndash;</span> <span${lead === "h" ? ' class="bd-lead"' : ""}>${fmt(h)}</span></td>`;
+        }).join("")}</tr>`).join("");
+        const chips = `<div class="chips gv-teampick" role="group" aria-label="Situation">${BSITS.map(([k, label]) => `<button type="button" class="chip" aria-pressed="${bsit[0] === k}" data-gv-bsit="${k}">${label}</button>`).join("")}</div>`;
+        return `<div class="detail-h3">By period and situation</div>${chips}
+          <div class="table-scroll"><table class="bd-table"><thead><tr><th>${escapeHtml(g.away)} &ndash; ${escapeHtml(g.home)}</th>${cols.map(([label]) => `<th class="num">${label}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="panel-caption">${bsit[0] === "pp" ? "Each team's own power play: the time and chances it had with the man advantage." : bsit[0] === "pk" ? "Each team's own penalty kill: the time and chances for it while short-handed." : "Away team's number first. The team with more is bold."} Shots, attempts and expected goals count only the chosen situation.</div>`;
+      })();
       let pane = "";
       if (tab === "summary") pane = `${gameStory.verdict}
         <div class="detail-h3">Scoring</div>${goals}
         <div class="two-up gv-split"><div><div class="detail-h3">Team stats</div>${teamStats}${gameStory.goalies}</div>
           <div>${gameStory.perf}<div class="detail-h3">Penalties</div>${pens}${gameStory.st}</div></div>
-        ${gameStory.danger}${gameStory.units}${otSection}`;
+        ${breakdown}${gameStory.danger}${gameStory.units}${otSection}`;
       else if (tab === "skaters") pane = `${filterNote}${teamSides.map(sd => `<div class="detail-h3">${escapeHtml(g[sd])} skaters</div>${sd === teamSides[0] ? skNote : ""}${skTable(sd)}`).join("")}`;
       else if (tab === "units") pane = `${filterNote}${unitSplitNote}${unitSectionsFor(teamSides.map(sd => g[sd]))}${matchupSectionsFor(teamSides)}${gameStory.stDetail}`;
       else if (tab === "shots") pane = `${filterNote}<div class="detail-h3">Goalies</div>${goalies}
