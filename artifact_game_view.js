@@ -1493,12 +1493,12 @@ const GameView = (() => {
         const rows = GROUPS.map(([title, list]) => `<tr class="bd-group"><td colspan="${cols.length + 1}"><span class="bd-gl">${title}</span></td></tr>` + list.map(([label, fn, fmt, mode]) => `<tr><td>${label}</td>${cols.map(([, pidx]) => {
           const av = val("away", pidx, fn), hv = val("home", pidx, fn), lead = mode === "none" || av === null || hv === null ? "" : av > hv ? "a" : hv > av ? "h" : "";
           const show = (v) => (v === null ? "&ndash;" : fmt(v));
-          return `<td class="num"><span${lead === "a" ? ' class="bd-lead"' : ""}>${show(av)}</span> <span class="detail-sub">&ndash;</span> <span${lead === "h" ? ' class="bd-lead"' : ""}>${show(hv)}</span></td>`;
+          return `<td class="num"><span class="bd-a${lead === "a" ? " bd-lead" : ""}">${show(av)}</span> <span class="detail-sub">&ndash;</span> <span class="bd-h${lead === "h" ? " bd-lead" : ""}">${show(hv)}</span></td>`;
         }).join("")}</tr>`).join("")).join("");
         const chips = `<div class="chips gv-teampick" role="group" aria-label="Situation">${BSITS.map(([k, label]) => `<button type="button" class="chip" aria-pressed="${bsit[0] === k}" data-gv-bsit="${k}">${label}</button>`).join("")}</div>`;
         return `<div class="detail-h3">By period and situation</div>${chips}
-          <div class="table-scroll"><table class="bd-table"><thead><tr><th>${escapeHtml(g.away)} &ndash; ${escapeHtml(g.home)}</th>${cols.map(([label]) => `<th class="num">${label}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-          <div class="panel-caption">${bsit[0] === "pp" ? "Each team's own power play: the time and chances it had with the man advantage." : bsit[0] === "pk" ? "Each team's own penalty kill: the time and chances for it while short-handed." : "Away team's number first. The team with more is bold (not shown for time on ice or giveaways)."} Shots, attempts and expected goals count only the chosen situation.</div>`;
+          <div class="table-scroll"><table class="bd-table"><thead><tr><th><span class="bd-tag bd-a">${escapeHtml(g.away)}</span> <span class="bd-vs">at</span> <span class="bd-tag bd-h">${escapeHtml(g.home)}</span></th>${cols.map(([label]) => `<th class="num">${label}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
+          <div class="panel-caption">${bsit[0] === "pp" ? "Each team's own power play: the time and chances it had with the man advantage." : bsit[0] === "pk" ? "Each team's own penalty kill: the time and chances for it while short-handed." : "Each cell reads away team, then home team, in the colors shown at the top left. The team with more is bold (not shown for time on ice or giveaways)."} Shots, attempts and expected goals count only the chosen situation.</div>`;
       })();
       let pane = "";
       if (tab === "summary") pane = `${gameStory.verdict}
