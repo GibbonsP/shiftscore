@@ -1266,8 +1266,8 @@ const GameView = (() => {
       }).join("") || '<div class="detail-h3">Lines, pairs &amp; special teams</div><div class="empty">No unit data in this view.</div>';
 
       // --- overtime: its own section for games that went past regulation (not while a period filter already narrows the page)
-      const otSection = (() => {
-        if (!hasOT) return "";
+      const otParts = (() => {
+        if (!hasOT) return { main: "", units: "" };
         const OT = [3], ALL = [0, 1, 2, 3, 4];
         const ot = (cells, fields) => named(sum(cells, fields, OT, ALL), fields);
         const ots = { away: ot(g.tc.away, TF), home: ot(g.tc.home, TF) };
@@ -1304,15 +1304,17 @@ const GameView = (() => {
           const mine = otShots.filter(x => x[2] === side);
           return `<figure class="gv-map"><figcaption><strong>${side ? g.home : g.away}</strong> &middot; ${mine.length} unblocked shots in overtime, ${mine.filter(x => x[6] === 2).length} goals, ${mine.reduce((a2, x) => a2 + x[5], 0).toFixed(2)} xG</figcaption>${shotMapSvg(mine, names)}</figure>`;
         }).join("")}</div>` : "";
-        return `<div class="gv-group gv-ot" data-gv-sec="ot">Overtime</div>
+        const main = `<div class="gv-group gv-ot" data-gv-sec="ot">Overtime</div>
           <div class="panel-caption gv-ot-result">${result}</div>
           ${otTeam}
           <div class="detail-h3">Overtime shots</div>${otMaps || '<div class="empty">No shots in overtime.</div>'}
           <div class="detail-h3">${g.away} in overtime</div>${otSk("away")}
           <div class="detail-h3">${g.home} in overtime</div>${otSk("home")}
-          <div class="detail-h3">Overtime units</div>${otUnits}
           <div class="panel-caption">Overtime only (the shootout is not part of these numbers). The Period filter above can also narrow every table on the page to OT.</div>`;
+        const units = `<div class="detail-h3">Overtime lines and pairs</div>${otUnits}<div class="panel-caption">Overtime only, with the units that played in it (the shootout is not part of these numbers).</div>`;
+        return { main, units };
       })();
+      const otSection = otParts.main;
 
       const liveNote = g.live
         ? '<div class="panel-caption">' + (g.live.state === "LIVE" || g.live.state === "CRIT" ? "<strong>Live.</strong> " : "") + 'Game Score* is computed from the events so far; quality of competition/teammates and Adjusted Impact are added once the game is processed overnight.' + (g.ns ? " The NHL hasn't published a shift chart for this game yet, so ice time and on-ice stats will fill in when it does." : "") + '</div>'
@@ -1523,11 +1525,12 @@ const GameView = (() => {
       let pane = "";
       if (tab === "summary") pane = `${gameStory.verdict}
         <div class="detail-h3">Scoring</div>${goals}
+        ${otSection}
         <div class="two-up gv-split"><div><div class="detail-h3">Team stats</div>${teamStats}${gameStory.goalies}</div>
           <div>${gameStory.perf}<div class="detail-h3">Penalties</div>${pens}${gameStory.st}</div></div>
-        ${breakdown}${gameStory.danger}${gameStory.units}${otSection}`;
+        ${breakdown}${gameStory.danger}${gameStory.units}`;
       else if (tab === "skaters") pane = `${filterNote}${teamSides.map(sd => `<div class="detail-h3">${escapeHtml(g[sd])} skaters</div>${sd === teamSides[0] ? skNote : ""}${skTable(sd)}`).join("")}`;
-      else if (tab === "units") pane = `${filterNote}${unitSplitNote}${unitSectionsFor(teamSides.map(sd => g[sd]))}${matchupSectionsFor(teamSides)}${gameStory.stDetail}`;
+      else if (tab === "units") pane = `${filterNote}${unitSplitNote}${unitSectionsFor(teamSides.map(sd => g[sd]))}${otParts.units}${matchupSectionsFor(teamSides)}${gameStory.stDetail}`;
       else if (tab === "shots") pane = `${filterNote}<div class="detail-h3">Goalies</div>${goalies}
         ${goalieDanger ? `<div class="detail-h3">Goalies by shot danger</div>${goalieDanger}<div class="panel-caption">Shots on goal split by how likely each was to score. GSAx is expected goals against minus goals allowed in that band, so it shows where a goalie won or lost the game: stopping the dangerous shots, or just the routine ones.</div>` : ""}
         ${chartSections}`;
