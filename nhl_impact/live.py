@@ -230,7 +230,7 @@ def tick(date: str | None = None, model_path: str = "models/xg_model.joblib", fo
     n_live = sum(1 for g in games if g.get("gameState") in IN_PLAY)
     n_soon = sum(1 for g in games if g.get("gameState") in {"PRE"} or g.get("gameState") == "FUT")
     if n_live:
-        sleep = 60
+        sleep = 30
     else:
         upcoming = [g for g in games if g.get("gameState") in {"FUT", "PRE"} and g.get("startTimeUTC")]
         if upcoming:

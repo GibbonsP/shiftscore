@@ -2330,7 +2330,7 @@ function httpLiveDb(base) {
                 else { const d = await r.json(); ok({ exists: true, data: () => d }); }
               } catch (e) { if (err) err(e); }
             }
-            if (!stopped) timer = setTimeout(tick, name === "index" ? 30000 : 15000);
+            if (!stopped) timer = setTimeout(tick, name === "index" ? 20000 : 10000);
           };
           tick();
           return () => { stopped = true; clearTimeout(timer); };
