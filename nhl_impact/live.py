@@ -17,6 +17,7 @@ publishing a shift chart for the game yet there is no ice time or on-ice stats
 and returns which documents changed since the previous tick, so a poller only
 sends writes that matter.
 """
+import hashlib
 import json
 import os
 import sqlite3
@@ -208,10 +209,11 @@ def tick(date: str | None = None, model_path: str = "models/xg_model.joblib", fo
             continue
         away, home = g["awayTeam"], g["homeTeam"]
         pd, clock = g.get("periodDescriptor") or {}, g.get("clock") or {}
+        # a game's doc changes when its state, score, period/clock, or anything in its contents does. The contents count because shifts
+        # (so lines, pairs and goalie time) are posted late by the NHL and can arrive while the clock is stopped, when nothing else moves
+        body_hash = hashlib.md5(json.dumps(b, separators=(",", ":"), sort_keys=True).encode()).hexdigest()
         b["live"] = {"state": g.get("gameState"), "status": _status_text(g), "updated": index["updated"]}
-        # a game's doc changes when its state, score, period/clock, or event count does
-        n_events = sum((c[1] if len(c) > 1 else 0) for side in b.get("tc", {}).values() for c in side.values())
-        sig = [g.get("gameState"), away.get("score"), home.get("score"), pd.get("number"), clock.get("timeRemaining"), n_events]
+        sig = [g.get("gameState"), away.get("score"), home.get("score"), pd.get("number"), clock.get("timeRemaining"), body_hash]
         write(f"g_{g['id']}", {"game": b, "updated": index["updated"]}, sig)
 
     idx_sig = [[e["id"], e["state"], e["status"], e["away_score"], e["home_score"], e.get("sog")] for e in index["games"]]
