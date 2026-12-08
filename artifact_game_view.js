@@ -1507,7 +1507,7 @@ const GameView = (() => {
           ["High danger (14%+ to score)", [["Shots on goal", num("hdc"), String], ["Goals", num("hdg"), String], ["Expected goals", num("hdx"), v => v.toFixed(2)]]],
           ["Medium danger (7-14%)", [["Shots on goal", num("mdc"), String], ["Goals", num("mdg"), String], ["Expected goals", num("mdx"), v => v.toFixed(2)]]],
           ["Low danger (under 7%)", [["Shots on goal", num("ldc"), String], ["Goals", num("ldg"), String], ["Expected goals", num("ldx"), v => v.toFixed(2)]]],
-          ["Play", [["Faceoff wins", num("fow"), String], ["Faceoff losses", num("fol"), String, "none"], ["Faceoff %", pct, v => v.toFixed(1) + "%"], ["Hits", num("hits"), String], ["Blocked shots", num("blocks"), String],
+          ["Play", [["Faceoffs (W-L)", t => (t.fow + t.fol ? t.fow + "-" + t.fol : null), String, "none"], ["Faceoff %", pct, v => v.toFixed(1) + "%"], ["Hits", num("hits"), String], ["Blocked shots", num("blocks"), String],
             ["Takeaways", num("tk"), String], ["Giveaways", num("gv"), String, "none"]]],
         ];
         const val = (side, pidx, fn) => { const t = cell(side, pidx), v = fn(t); return v === null || v === undefined ? null : v; };
