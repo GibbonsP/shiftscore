@@ -1494,7 +1494,7 @@ const GameView = (() => {
       const teamPicker = `<div class="chips gv-teampick" role="group" aria-label="Team">${[["away", g.away], ["home", g.home], ["both", "Both teams"]].map(([k, label]) => `<button type="button" class="chip" aria-pressed="${teamSel === k}" data-gv-team="${k}">${escapeHtml(label)}</button>`).join("")}</div>`;
       topEl.innerHTML = `${line}${liveNote}${noShiftsNote}`;
       // --- breakdown by period and situation: each team's numbers side by side, one column per period and a total, for the situation picked
-      const BSITS = [["all", "All situations", [0, 1, 2, 3, 4]], ["ev", "Even strength", [0, 1]], ["5v5", "5v5", [0]], ["pp", "Power play", [2]], ["pk", "Penalty kill", [3]]];
+      const BSITS = [["all", "All situations", [0, 1, 2, 3, 4]], ["ev", "Even strength", [0, 1]], ["5v5", "5v5", [0]], ["ev43", "4v4 / 3v3", [1]], ["pp", "Power play", [2]], ["pk", "Penalty kill", [3]]];
       const bsit = BSITS.find(x => x[0] === state.bsit) || BSITS[0];
       const breakdown = (() => {
         const cols = periods.slice(0, 4).map((label, i) => [label, [i]]).concat([["Total", periods.slice(0, 4).map((_, i) => i)]]);
@@ -1507,7 +1507,7 @@ const GameView = (() => {
           ["High danger (14%+ to score)", [["Shots on goal", num("hdc"), String], ["Goals", num("hdg"), String], ["Expected goals", num("hdx"), v => v.toFixed(2)]]],
           ["Medium danger (7-14%)", [["Shots on goal", num("mdc"), String], ["Goals", num("mdg"), String], ["Expected goals", num("mdx"), v => v.toFixed(2)]]],
           ["Low danger (under 7%)", [["Shots on goal", num("ldc"), String], ["Goals", num("ldg"), String], ["Expected goals", num("ldx"), v => v.toFixed(2)]]],
-          ["Play", [["Time on ice", num("toi"), toiStr, "none"], ["Faceoff %", pct, v => v.toFixed(1) + "%"], ["Hits", num("hits"), String], ["Blocked shots", num("blocks"), String],
+          ["Play", [["Faceoff %", pct, v => v.toFixed(1) + "%"], ["Hits", num("hits"), String], ["Blocked shots", num("blocks"), String],
             ["Takeaways", num("tk"), String], ["Giveaways", num("gv"), String, "none"]]],
         ];
         const val = (side, pidx, fn) => { const t = cell(side, pidx), v = fn(t); return v === null || v === undefined ? null : v; };
@@ -1520,7 +1520,7 @@ const GameView = (() => {
         const chips = `<div class="chips gv-teampick" role="group" aria-label="Situation">${BSITS.map(([k, label]) => `<button type="button" class="chip" aria-pressed="${bsit[0] === k}" data-gv-bsit="${k}">${label}</button>`).join("")}</div>`;
         return `<div class="detail-h3">By period and situation</div>${chips}
           <div class="table-scroll"><table class="bd-table" style="${bdStyle}"><thead><tr><th><span class="bd-tag bd-a">${escapeHtml(g.away)}</span> <span class="bd-vs">at</span> <span class="bd-tag bd-h">${escapeHtml(g.home)}</span></th>${cols.map(([label]) => `<th class="num">${label}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
-          <div class="panel-caption">${bsit[0] === "pp" ? "Each team's own power play: the time and chances it had with the man advantage." : bsit[0] === "pk" ? "Each team's own penalty kill: the time and chances for it while short-handed." : "Each cell reads away team, then home team, in the team colors shown at the top left (when the two teams' colors are too alike, one uses its second color). The team with more is bold (not shown for time on ice or giveaways)."} Shots, attempts and expected goals count only the chosen situation.</div>`;
+          <div class="panel-caption">${bsit[0] === "pp" ? "Each team's own power play: the time and chances it had with the man advantage." : bsit[0] === "pk" ? "Each team's own penalty kill: the time and chances for it while short-handed." : bsit[0] === "ev43" ? "Four-on-four and three-on-three, when both teams have the same number of skaters but fewer than five (after coincidental penalties, and in overtime)." : "Each cell reads away team, then home team, in the team colors shown at the top left (when the two teams' colors are too alike, one uses its second color). The team with more is bold (not shown for giveaways)."} Shots, attempts and expected goals count only the chosen situation.</div>`;
       })();
       let pane = "";
       if (tab === "summary") pane = `${gameStory.verdict}
