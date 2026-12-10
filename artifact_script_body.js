@@ -1603,29 +1603,46 @@ function previewRestHtml(sch, ta, th) {
   return `<table><thead><tr><th>Team</th><th>Rest</th><th>Last game</th></tr></thead><tbody>${row(sch[2], ta)}${row(sch[3], th)}</tbody></table>`;
 }
 
+// where a team ranks among every team on a number: {rank, of}; 1 = best
+function rankBy(abbr, fn, higherBetter) {
+  const rows = (S().teams_index || []).map(t => [t.abbrev, fn(t)]).filter(r => r[1] !== null && r[1] !== undefined && !Number.isNaN(r[1]));
+  const me = rows.find(r => r[0] === abbr); if (!me) return null;
+  return { rank: 1 + rows.filter(r => higherBetter ? r[1] > me[1] : r[1] < me[1]).length, of: rows.length };
+}
+// a rank as a small pill: green in the top third of the league, red in the bottom third
+const rankPill = (r) => (r ? `<span class="pv-rank pv-r-${r.rank <= r.of / 3 ? "top" : r.rank > 2 * r.of / 3 ? "low" : "mid"}" title="${ordinal(r.rank)} of ${r.of}">${ordinal(r.rank)}</span>` : "");
+
+// both teams side by side, every number with its league rank; the better side of each row is bold
 function previewComparisonHtml(away, home) {
   const ti = (a) => (S().teams_index || []).find(t => t.abbrev === a) || {};
   const A = ti(away), H = ti(home), gp = (t) => Math.max(1, t.gp || 1);
-  const num = (v, d) => (v === null || v === undefined ? "&ndash;" : Number(v).toFixed(d));
-  const rows = [
-    ["Record", `${A.w}-${A.l}-${A.otl}`, `${H.w}-${H.l}-${H.otl}`],
-    ["xGF% (5v5)", num(A.xgf_pct5, 1) + rankTag(leagueRank(away, "xgf_pct5", true)), num(H.xgf_pct5, 1) + rankTag(leagueRank(home, "xgf_pct5", true))],
-    ["Shot attempts % (5v5)", num(A.cf_pct5, 1), num(H.cf_pct5, 1)],
-    ["Goals for / game", num(A.gf / gp(A), 2), num(H.gf / gp(H), 2)],
-    ["Goals against / game", num(A.ga / gp(A), 2), num(H.ga / gp(H), 2)],
-    ["Goalie GSAx (season)", signed2(A.gsax || 0), signed2(H.gsax || 0)],
+  const d1 = (v) => v.toFixed(1), d2 = (v) => v.toFixed(2), pct = (v) => v.toFixed(1) + "%", sgn = (v) => (v > 0 ? "+" : "") + v.toFixed(1);
+  // [label, value from a team's row, how to print it, higher is better]
+  const GROUPS = [
+    ["Results", [["Points", t => t.pts, String, true], ["Points %", t => t.pts / (2 * gp(t)), v => (100 * v).toFixed(1) + "%", true],
+      ["Goals for / game", t => t.gf / gp(t), d2, true], ["Goals against / game", t => t.ga / gp(t), d2, false], ["Last 10 pts / game", t => (t.l10_gp ? t.l10_pts / t.l10_gp : null), d2, true]]],
+    ["Five-on-five play", [["xGF% (5v5)", t => t.xgf_pct5, d1, true], ["Attempts % (5v5)", t => t.cf_pct5, d1, true], ["High-danger % (5v5)", t => t.hdcf_pct5, d1, true], ["PDO (5v5)", t => t.pdo5, d1, true]]],
+    ["Special teams", [["Power play %", t => t.pp_pct, pct, true], ["Power play xGF / 60", t => t.pp_xgf60, d2, true],
+      ["Penalty kill %", t => t.pk_pct, pct, true], ["Penalty kill xGA / 60", t => t.pk_xga60, d2, false]]],
+    ["Other", [["Goalie GSAx (season)", t => t.gsax, sgn, true], ["Faceoff %", t => t.fo_pct, pct, true], ["Hits / game", t => t.hits_pg, d1, true], ["Penalty min / game", t => t.pim_pg, d1, false]]],
   ];
-  return `<table><thead><tr><th></th><th class="num">${away}</th><th class="num">${home}</th></tr></thead><tbody>${
-    rows.map(r => `<tr><td>${r[0]}</td><td class="num">${r[1]}</td><td class="num">${r[2]}</td></tr>`).join("")}</tbody></table>`;
+  const cell = (abbr, t, fn, fmt, hb) => { const v = fn(t); return v === null || v === undefined || Number.isNaN(v) ? "&ndash;" : `${fmt(v)} ${rankPill(rankBy(abbr, fn, hb))}`; };
+  const better = (fn, hb) => { const a = fn(A), h = fn(H); if (a === null || a === undefined || h === null || h === undefined || a === h) return ""; return (hb ? a > h : a < h) ? "a" : "h"; };
+  const body = GROUPS.map(([title, rows]) => `<tr class="pv-group"><td colspan="3"><span class="pv-gl">${title}</span></td></tr>` + rows.map(([label, fn, fmt, hb]) => {
+    const b = better(fn, hb);
+    return `<tr><td class="num pv-a${b === "a" ? " pv-lead" : ""}">${cell(away, A, fn, fmt, hb)}</td><td class="pv-lbl">${label}</td><td class="pv-h${b === "h" ? " pv-lead" : ""}">${cell(home, H, fn, fmt, hb)}</td></tr>`;
+  }).join("")).join("");
+  return `<div class="table-scroll"><table class="pv-table"><thead><tr><th class="num">${teamLink(away)}</th><th></th><th>${teamLink(home)}</th></tr></thead><tbody>${body}</tbody></table></div>
+    <div class="panel-caption">Each number shows where the team ranks among all ${(S().teams_index || []).length} teams (1st is best; for goals against, penalty minutes and penalty-kill xGA the lowest is best). Green is the top third, red the bottom third. The better side of each row is bold.</div>`;
 }
 
 function previewSpecialHtml(away, home) {
   const ti = (a) => (S().teams_index || []).find(t => t.abbrev === a) || {};
   const f = (v, d) => (v === null || v === undefined ? "&ndash;" : Number(v).toFixed(d));
   const line = (ppT, pkT) => { const P = ti(ppT), K = ti(pkT);
-    return `<tr><td>${teamLink(ppT)} power play</td><td class="num">${f(P.pp_xgf60, 1)}${rankTag(leagueRank(ppT, "pp_xgf60", true))}</td><td class="num">${f(P.pp_pct, 1)}%</td>
-      <td>${teamLink(pkT)} penalty kill</td><td class="num">${f(K.pk_xga60, 1)}${rankTag(leagueRank(pkT, "pk_xga60", false))}</td><td class="num">${f(K.pk_pct, 1)}%</td></tr>`; };
-  return `<div class="table-scroll"><table><thead><tr><th>Power play</th><th class="num">xGF/60</th><th class="num">PP%</th><th>against</th><th class="num">xGA/60</th><th class="num">PK%</th></tr></thead>
+    return `<tr><td>${teamLink(ppT)} power play</td><td class="num">${f(P.pp_pct, 1)}% ${rankPill(rankBy(ppT, t => t.pp_pct, true))}</td><td class="num">${f(P.pp_xgf60, 2)} ${rankPill(rankBy(ppT, t => t.pp_xgf60, true))}</td>
+      <td>${teamLink(pkT)} penalty kill</td><td class="num">${f(K.pk_pct, 1)}% ${rankPill(rankBy(pkT, t => t.pk_pct, true))}</td><td class="num">${f(K.pk_xga60, 2)} ${rankPill(rankBy(pkT, t => t.pk_xga60, false))}</td></tr>`; };
+  return `<div class="table-scroll"><table><thead><tr><th>Power play</th><th class="num">PP%</th><th class="num">xGF/60</th><th>against</th><th class="num">PK%</th><th class="num">xGA/60</th></tr></thead>
     <tbody>${line(away, home)}${line(home, away)}</tbody></table></div>`;
 }
 
@@ -1685,6 +1702,7 @@ function previewMeetingsHtml(sch, th) {
 
 async function previewHtml(sch) {
   const [gid, date, away, home] = sch;
+  pvTab = "overview";
   const [ta, th] = await Promise.all([fetchTeam(away), fetchTeam(home)]);
   const header = previewHeaderHtml(sch, ta, th);
   // the preview waits for every earlier game of both teams to be processed
@@ -1698,19 +1716,35 @@ async function previewHtml(sch) {
   }
   const started = LIVE.index && (LIVE.index.games || []).find(g => Number(g.id) === Number(gid) && !isUpcomingState(g.state));
   const [lineA, lineH] = await Promise.all([previewLineupHtml(away, ta), previewLineupHtml(home, th)]);
+  const lastBlock = `<div class="panel-caption">The preview is replaced by the live page when the game starts, then by the full box score and cards once it is processed.</div>`;
+  const PANES = [
+    ["overview", "Overview", await predictionHtml(sch, ta, th)
+      + `<div class="detail-h3">Rest</div>${previewRestHtml(sch, ta, th)}`
+      + `<div class="detail-h3">Recent form</div><div class="two-up">${previewFormHtml(away, ta)}${previewFormHtml(home, th)}</div>`
+      + previewMeetingsHtml(sch, th)],
+    ["teams", "Team stats", `<div class="detail-h3">Team comparison <span class="detail-sub">with league rank</span></div>${previewComparisonHtml(away, home)}`
+      + `<div class="detail-h3">Special teams matchup <span class="detail-sub">each power play against the other team's penalty kill; rank among all teams</span></div>${previewSpecialHtml(away, home)}`],
+    ["players", "Players and goalies", `<div class="detail-h3">Players to watch <span class="detail-sub">Adjusted Game Score over each team's last five games</span></div><div class="two-up">${previewWatchHtml(away, ta)}${previewWatchHtml(home, th)}</div>`
+      + `<div class="detail-h3">Goalies</div><div class="two-up">${previewGoaliesHtml(away, ta)}${previewGoaliesHtml(home, th)}</div><div class="panel-caption">Starters are not announced until game day, so this shows who has been playing.</div>`],
+    ["lines", "Lines and pairs", `<div class="detail-h3">Lines and pairs <span class="detail-sub">each team's last game; lines change, so check the lineup news</span></div><div class="two-up">${lineA}${lineH}</div>`],
+  ];
+  if (!PANES.some(p => p[0] === pvTab)) pvTab = "overview";
   return header
     + (started ? `<div class="live-warn">This game has started. <a class="row-link" data-open-live="${gid}">Watch it live &rsaquo;</a></div>` : "")
-    + await predictionHtml(sch, ta, th)
-    + `<div class="detail-h3">Rest</div>${previewRestHtml(sch, ta, th)}`
-    + `<div class="detail-h3">Season so far</div>${previewComparisonHtml(away, home)}`
-    + `<div class="detail-h3">Recent form</div><div class="two-up">${previewFormHtml(away, ta)}${previewFormHtml(home, th)}</div>`
-    + `<div class="detail-h3">Special teams matchup <span class="detail-sub">expected goals per 60 minutes; rank among all teams</span></div>${previewSpecialHtml(away, home)}`
-    + `<div class="detail-h3">Players to watch <span class="detail-sub">Adjusted Game Score over each team's last five games</span></div><div class="two-up">${previewWatchHtml(away, ta)}${previewWatchHtml(home, th)}</div>`
-    + `<div class="detail-h3">Goalies</div><div class="two-up">${previewGoaliesHtml(away, ta)}${previewGoaliesHtml(home, th)}</div><div class="panel-caption">Starters are not announced until game day, so this shows who has been playing.</div>`
-    + `<div class="detail-h3">Lines and pairs <span class="detail-sub">each team's last game; lines change, so check the lineup news</span></div><div class="two-up">${lineA}${lineH}</div>`
-    + previewMeetingsHtml(sch, th)
-    + `<div class="panel-caption">The preview is replaced by the live page when the game starts, then by the full box score and cards once it is processed.</div>`;
+    + `<div class="chips pv-tabs" role="tablist">${PANES.map(([k, label]) => `<button type="button" role="tab" class="chip" aria-pressed="${pvTab === k}" aria-selected="${pvTab === k}" data-pv-tab="${k}">${label}</button>`).join("")}</div>`
+    + PANES.map(([k, , html]) => `<div class="pv-pane" data-pv-pane="${k}"${pvTab === k ? "" : " hidden"}>${html}</div>`).join("")
+    + lastBlock;
 }
+
+let pvTab = "overview";
+document.addEventListener("click", (ev) => {
+  const btn = ev.target.closest("button[data-pv-tab]");
+  if (!btn) return;
+  pvTab = btn.dataset.pvTab;
+  const host = btn.closest(".table-host") || document;
+  host.querySelectorAll("button[data-pv-tab]").forEach(b => { const on = b.dataset.pvTab === pvTab; b.setAttribute("aria-pressed", on); b.setAttribute("aria-selected", on); });
+  host.querySelectorAll("[data-pv-pane]").forEach(p => { p.hidden = p.dataset.pvPane !== pvTab; });
+});
 
 function gamesListHtml(filterText) {
   const q = (filterText || "").trim().toLowerCase();
