@@ -145,7 +145,8 @@ const GameView = (() => {
     { key: "5v5", label: "5v5", idx: [0], unitTypes: ["line", "pair"] },
     { key: "pp", label: "Power play", idx: [2], unitTypes: ["pp"] },
     { key: "pk", label: "Penalty kill", idx: [3], unitTypes: ["pk"] },
-    { key: "ev43", label: "4v4 / 3v3", idx: [1], unitTypes: ["ev4", "ev3"] },
+    { key: "ev4", label: "4v4", idx: [1], only: [0, 1, 2], unitTypes: ["ev4"] },   // the 4v4 and 3v3 minutes share a situation slot; 3v3 is overtime, so the periods tell them apart
+    { key: "ev3", label: "3v3 (OT)", idx: [1], only: [3], unitTypes: ["ev3"] },
   ];
   const VIEWS = [
     { key: "adv", label: "Advanced" },
@@ -264,11 +265,11 @@ const GameView = (() => {
   function sliceScore(v) { return v.gsc; }
 
   // sum the cells that fall in the selected periods x situations
-  function sum(cells, fields, periodIdx, sitIdx) {
+  function sum(cells, fields, periodIdx, sitIdx, only) {
     const out = new Array(fields.length).fill(0);
     for (const k in cells || {}) {
       const c = +k, p = Math.floor(c / 5), s = c % 5;
-      if (periodIdx.includes(p) && sitIdx.includes(s)) cells[k].forEach((x, i) => { out[i] += x; });
+      if (periodIdx.includes(p) && sitIdx.includes(s) && (!only || only.includes(p))) cells[k].forEach((x, i) => { out[i] += x; });
     }
     return out;
   }
@@ -1023,7 +1024,7 @@ const GameView = (() => {
     function renderBody() {
       const per = PERIODS.find(p => p.key === state.period), sit = SITUATIONS.find(s => s.key === state.sit);
       const filtered = state.period !== "all" || state.sit !== "all";
-      const S = (cells, fields) => sum(cells, fields, per.idx, sit.idx);
+      const S = (cells, fields) => sum(cells, fields, per.idx, sit.idx, sit.only);
 
       // --- linescore (never filtered)
       const periods = Object.keys(g.bp.home.goals);
@@ -1071,7 +1072,7 @@ const GameView = (() => {
       const shotsAll = g.shots || [];
       // the map shows shots on goal (saves and goals) by default, the way most sites count chances; the toggle adds the misses
       const mapKind = state.mapKind === "all" ? "all" : "sog";
-      const shotsView = shotsAll.filter(s => per.idx.includes(s[0] - 1) && sit.idx.includes(s[8] % 5) && (mapKind === "all" || s[6] >= 1) && s[9] !== 1);   // s[9] === 1 marks an empty-net attempt, kept off the maps
+      const shotsView = shotsAll.filter(s => per.idx.includes(s[0] - 1) && sit.idx.includes(s[8] % 5) && (!sit.only || sit.only.includes(s[8] / 5 | 0)) && (mapKind === "all" || s[6] >= 1) && s[9] !== 1);   // s[9] === 1 marks an empty-net attempt, kept off the maps
       // the shot map also filters by danger band (the tables stay unfiltered by it)
       // ...and by shooter: the menu lists everyone with a shot in this period/situation
       const shooterCount = {};
@@ -1081,7 +1082,7 @@ const GameView = (() => {
       if (state.player !== "all" && !shooterCount[state.player]) state.player = "all";
       const playerShots = state.player === "all" ? shotsView : shotsView.filter(s => String(s[7]) === String(state.player));
       const mapShots = state.danger === "all" ? playerShots : playerShots.filter(s => BAND(s) === state.danger);
-      const shotsSit = shotsAll.filter(s => sit.idx.includes(s[8] % 5));
+      const shotsSit = shotsAll.filter(s => sit.idx.includes(s[8] % 5) && (!sit.only || sit.only.includes(s[8] / 5 | 0)));
       const chartSections = xgTimeline(g, shotsSit) + shotMaps(g, mapShots, names, state.danger, playerShots, state.player, shooters, mapKind);
 
       const goalsIn = g.goals;
@@ -1494,12 +1495,12 @@ const GameView = (() => {
       const teamPicker = `<div class="chips gv-teampick" role="group" aria-label="Team">${[["away", g.away], ["home", g.home], ["both", "Both teams"]].map(([k, label]) => `<button type="button" class="chip" aria-pressed="${teamSel === k}" data-gv-team="${k}">${escapeHtml(label)}</button>`).join("")}</div>`;
       topEl.innerHTML = `${line}${liveNote}${noShiftsNote}`;
       // --- breakdown by period and situation: each team's numbers side by side, one column per period and a total, for the situation picked
-      const BSITS = [["all", "All situations", [0, 1, 2, 3, 4]], ["ev", "Even strength", [0, 1]], ["5v5", "5v5", [0]], ["ev43", "4v4 / 3v3", [1]], ["pp", "Power play", [2]], ["pk", "Penalty kill", [3]]];
+      const BSITS = [["all", "All situations", [0, 1, 2, 3, 4]], ["ev", "Even strength", [0, 1]], ["5v5", "5v5", [0]], ["ev4", "4v4", [1], [0, 1, 2]], ["ev3", "3v3 (OT)", [1], [3]], ["pp", "Power play", [2]], ["pk", "Penalty kill", [3]]];
       const bsit = BSITS.find(x => x[0] === state.bsit) || BSITS[0];
       const breakdown = (() => {
         const cols = periods.slice(0, 4).map((label, i) => [label, [i]]).concat([["Total", periods.slice(0, 4).map((_, i) => i)]]);
         const TFB = TF.concat(["hdg", "mdg", "ldg", "hdx", "mdx", "ldx"]);   // the goals and expected goals by danger band follow the usual team fields
-        const cell = (side, pidx) => named(sum(g.tc[side], TFB, pidx, bsit[2]), TFB);
+        const cell = (side, pidx) => named(sum(g.tc[side], TFB, pidx, bsit[2], bsit[3]), TFB);
         // [label, value from a team's summed cell (null: nothing to show), how to print it, who is ahead: "high" (default), or "none"]
         const pct = (t) => (t.fow + t.fol ? 100 * t.fow / (t.fow + t.fol) : null), num = (f) => (t) => t[f];
         const GROUPS = [
