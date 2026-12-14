@@ -604,8 +604,26 @@ def attach_game_logs(team_data: dict, games: list[dict], ppo_by_game: dict | Non
                 "ppt": int(get(T, (2,), "toi")), "pps": int(get(T, (2,), "sog")), "ppx": round(get(T, (2,), "xgf"), 2),
                 "pkt": int(get(O, (2,), "toi")), "pks": int(get(O, (2,), "sog")), "pkx": round(get(O, (2,), "xgf"), 2),
                 "ppo": (ppo_by_game or {}).get((g["id"], side), 0), "pko": (ppo_by_game or {}).get((g["id"], opp), 0),
+                "ppa": int(get(T, (2,), "attempts")), "pka": int(get(O, (2,), "attempts")),
+                # shots on goal, goals and expected goals by danger band (high, medium, low) on the power play and the penalty kill
+                "ppb": [int(get(T, (2,), f)) for f in ("hdc", "mdc", "ldc", "hdg", "mdg", "ldg")] + [round(get(T, (2,), f), 2) for f in ("hdx", "mdx", "ldx")],
+                "pkb": [int(get(O, (2,), f)) for f in ("hdc", "mdc", "ldc", "hdg", "mdg", "ldg")] + [round(get(O, (2,), f), 2) for f in ("hdx", "mdx", "ldx")],
+                "shg": int(get(T, (3,), "goals")), "shga": int(get(O, (3,), "goals")),   # shorthanded goals this team scored, and allowed on its own power play
                 "fow": int(get(T, None, "fow")), "fol": int(get(T, None, "fol")),
             })
+            # the night's best power-play and penalty-kill unit (at least a minute): the most expected goals above (power play) or below
+            # (penalty kill) what an average unit makes from the same time, scaled the way the game page rates a night
+            for utype, key, league in (("pp", "bpp", 8.12), ("pk", "bpk", 8.12)):
+                best, best_z = None, None
+                for u in g["units"]:
+                    if u["team"] != team or u["type"] != utype or u["toi"] < 60:
+                        continue
+                    exp = league * u["toi"] / 3600
+                    z = ((u["xgf"] - exp) if utype == "pp" else (exp - u["xga"])) / max(exp, 0.05) ** 0.5
+                    if best_z is None or z > best_z:
+                        best, best_z = u, z
+                if best:
+                    row[key] = [best["key"], int(best["toi"]), best["xgf"] if utype == "pp" else best["xga"], best["gf"] if utype == "pp" else best["ga"], list(best["players"])]
             sk = [s for s in g["skaters"][side] if s.get("adj") is not None]
             if sk:
                 b = max(sk, key=lambda s: s["adj"])

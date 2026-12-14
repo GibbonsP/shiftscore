@@ -1039,26 +1039,53 @@ function teamTrendHtml(data) {
   return chart ? `<div class="detail-h3">Season trend</div>${chart}
     <div class="panel-caption">Each bar is one game. A bar above the line means the team created more expected goals than it allowed (it had the better chances); below the line, the other team did. The letter is the result, so an L on an upward bar is a game the team should have won, and a W on a downward bar is one it was lucky to win. The line is the average of the last five games.</div>` : "";
 }
-// Special teams by game: each game's power play and penalty kill with the number of chances, time, shots and expected goals, newest first.
+// Special teams by game: each game's power play and penalty kill, newest first: chances, goals, time, shots, expected goals (and per 60), the
+// night's verdict, the best unit, then a second table with the shot danger split (high, medium, low) for and against.
 function teamSpecialLogHtml(data) {
-  const games = (data.schedule || []).filter(g => g.ppt !== undefined);
+  const games = (data.schedule || []).filter(g => g.ppt !== undefined && g.ppb);
   if (!games.length) return "";
   const dash = "&ndash;", sum = (k) => games.reduce((a, g) => a + (g[k] || 0), 0), pct = (a, b) => (b > 0 ? (100 * a / b).toFixed(1) + "%" : dash);
-  const mm = (sec) => toiStr(sec);
-  const rows = games.slice().reverse().map(g => {
-    const chip = g.result === "W" ? "w" : g.outcome === "REG" ? "l" : "o", label = g.result === "W" ? "W" : g.outcome === "REG" ? "L" : "OTL";
-    return `<tr><td class="gl-date">${gameLink(g.gid, g.home, g.date)}</td><td class="gl-opp">${g.loc === "@" ? "@" : "vs"} ${teamLink(g.opponent)}</td><td><span class="res-chip ${chip}">${label}</span> ${g.score}</td>
-      <td class="num">${g.ppo}</td><td class="num">${g.ppg}</td><td class="num">${mm(g.ppt)}</td><td class="num">${g.pps}</td><td class="num">${g.ppx.toFixed(2)}</td>
-      <td class="num">${g.pko}</td><td class="num">${g.ppga}</td><td class="num">${mm(g.pkt)}</td><td class="num">${g.pks}</td><td class="num">${g.pkx.toFixed(2)}</td></tr>`;
-  }).join("");
-  const tot = `<tr class="gl-total"><td colspan="3"><strong>Season</strong></td><td class="num">${sum("ppo")}</td><td class="num">${sum("ppg")}</td><td class="num">${mm(sum("ppt"))}</td><td class="num">${sum("pps")}</td><td class="num">${sum("ppx").toFixed(1)}</td>
-      <td class="num">${sum("pko")}</td><td class="num">${sum("ppga")}</td><td class="num">${mm(sum("pkt"))}</td><td class="num">${sum("pks")}</td><td class="num">${sum("pkx").toFixed(1)}</td></tr>`;
-  const th = (label, num) => `<th${num ? ' class="num"' : ""}>${label}</th>`;
-  return `<div class="detail-h3">Special teams, game by game</div><div class="table-scroll"><table class="glog auto-sort"><thead>
-    <tr class="gl-group"><th colspan="3">Game</th><th colspan="5" class="num">Power play</th><th colspan="5" class="num">Penalty kill</th></tr>
-    <tr>${th("Date")}${th("Opponent")}${th("Result")}${th("Chances", 1)}${th("Goals", 1)}${th("Time", 1)}${th("SOG", 1)}${th("xGF", 1)}${th("Times SH", 1)}${th("GA", 1)}${th("Time", 1)}${th("SOG against", 1)}${th("xGA", 1)}</tr></thead>
+  const nm = (id) => (data.players[String(id)] || {}).name || String(id), last = (id) => nm(id).split(" ").slice(-1)[0];
+  const per60 = (x, sec) => (sec >= 60 ? (3600 * x / sec).toFixed(2) : dash);
+  const signedX = (d) => `<span class="${d > 0.05 ? "pos" : d < -0.05 ? "neg" : ""}">${d > 0 ? "+" : ""}${d.toFixed(2)}</span>`;
+  const night = (kind, sec, xg) => {
+    if (sec < 60) return `<span class="detail-sub">${sec ? "Too little time" : dash}</span>`;
+    const exp = GameView.LEAGUE_PP_XG60 * sec / 3600, [lab, cls] = GameView.nightRating(kind === "pk" ? exp - xg : xg - exp, exp);
+    return `<span class="night ${cls}">${lab}</span>`;
+  };
+  const unit = (kind, u) => {
+    if (!u) return dash;
+    const names = u[4].map(last).join(", "), exp = GameView.LEAGUE_PP_XG60 * u[1] / 3600, [lab, cls] = GameView.nightRating(kind === "pk" ? exp - u[2] : u[2] - exp, exp);
+    return `<span class="gl-unit">${u[0] ? unitLink(u[0], data.abbrev, names) : escapeHtml(names)} <span class="detail-sub">${toiStr(u[1])}</span> <span class="night ${cls}">${lab}</span></span>`;
+  };
+  const resChip = (g) => { const chip = g.result === "W" ? "w" : g.outcome === "REG" ? "l" : "o", label = g.result === "W" ? "W" : g.outcome === "REG" ? "L" : "OTL"; return `<span class="res-chip ${chip}">${label}</span> ${g.score}`; };
+  const head = (g) => `<td class="gl-date">${gameLink(g.gid, g.home, g.date)}</td><td class="gl-opp">${g.loc === "@" ? "@" : "vs"} ${teamLink(g.opponent)}</td><td>${resChip(g)}</td>`;
+  const num = (v) => `<td class="num">${v}</td>`;
+  const rows = games.slice().reverse().map(g => `<tr>${head(g)}
+      ${num(g.ppo)}${num(g.ppg)}${num(toiStr(g.ppt))}${num(g.pps)}${num(g.ppa)}${num(g.ppb[0])}${num(g.ppx.toFixed(2))}${num(per60(g.ppx, g.ppt))}${num(g.ppt >= 60 ? signedX(g.ppg - g.ppx) : dash)}${num(g.shga)}<td>${night("pp", g.ppt, g.ppx)}</td><td class="gl-best">${unit("pp", g.bpp)}</td>
+      ${num(g.pko)}${num(g.ppga)}${num(toiStr(g.pkt))}${num(g.pks)}${num(g.pka)}${num(g.pkb[0])}${num(g.pkx.toFixed(2))}${num(per60(g.pkx, g.pkt))}${num(g.pkt >= 60 ? signedX(g.pkx - g.ppga) : dash)}${num(g.shg)}<td>${night("pk", g.pkt, g.pkx)}</td><td class="gl-best">${unit("pk", g.bpk)}</td></tr>`).join("");
+  const tx = (k) => sum(k).toFixed(1), hd = (k) => games.reduce((a, g) => a + g[k][0], 0);
+  const tot = `<tr class="gl-total"><td colspan="3"><strong>Season</strong></td>
+      ${num(sum("ppo"))}${num(sum("ppg"))}${num(toiStr(sum("ppt")))}${num(sum("pps"))}${num(sum("ppa"))}${num(hd("ppb"))}${num(tx("ppx"))}${num(per60(sum("ppx"), sum("ppt")))}${num(signedX(sum("ppg") - sum("ppx")))}${num(sum("shga"))}<td></td><td></td>
+      ${num(sum("pko"))}${num(sum("ppga"))}${num(toiStr(sum("pkt")))}${num(sum("pks"))}${num(sum("pka"))}${num(hd("pkb"))}${num(tx("pkx"))}${num(per60(sum("pkx"), sum("pkt")))}${num(signedX(sum("pkx") - sum("ppga")))}${num(sum("shg"))}<td></td><td></td></tr>`;
+  const th = (label, n) => `<th${n ? ' class="num"' : ""}>${label}</th>`;
+  const t1 = `<div class="detail-h3">Special teams, game by game</div><div class="table-scroll"><table class="glog auto-sort"><thead>
+    <tr class="gl-group"><th colspan="3">Game</th><th colspan="12" class="num">Power play</th><th colspan="12" class="num">Penalty kill</th></tr>
+    <tr>${th("Date")}${th("Opponent")}${th("Result")}
+    ${th("Chances", 1)}${th("Goals", 1)}${th("Time", 1)}${th("SOG", 1)}${th("Attempts", 1)}${th("High-danger", 1)}${th("xGF", 1)}${th("xGF/60", 1)}${th("Goals vs xG", 1)}${th("SH goals against", 1)}${th("Night")}${th("Best unit")}
+    ${th("Times SH", 1)}${th("GA", 1)}${th("Time", 1)}${th("SOG against", 1)}${th("Attempts against", 1)}${th("High-danger against", 1)}${th("xGA", 1)}${th("xGA/60", 1)}${th("xGA vs goals", 1)}${th("SH goals", 1)}${th("Night")}${th("Best unit")}</tr></thead>
     <tbody>${rows}${tot}</tbody></table></div>
-    <div class="panel-caption">Power play: the team's own man-advantage time, shots on goal and expected goals. Penalty kill: the same for the other team's power play against it ("Times SH" is how often the team was shorthanded). Season power play ${pct(sum("ppg"), sum("ppo"))} and penalty kill ${pct(sum("pko") - sum("ppga"), sum("pko"))} here are counted from the game state, so they can differ slightly from the NHL's official percentages on the team list.</div>`;
+    <div class="panel-caption">Power play is the team's own man-advantage time. Penalty kill is the other team's power play against it ("Times SH" is how often the team was shorthanded). "Goals vs xG" is goals minus expected goals, so green means it scored more than the chances said it should; for the penalty kill it is expected goals against minus goals against, so green means fewer goals allowed than the chances said. Night is judged on the chances, not the score, against what an average unit makes from the same time (at least a minute needed). Best unit is the one with the best night, at least a minute. SH goals are goals scored while the team was shorthanded; SH goals against are goals it allowed on its own power play. Season power play ${pct(sum("ppg"), sum("ppo"))} and penalty kill ${pct(sum("pko") - sum("ppga"), sum("pko"))} here are counted from the game state, so they can differ slightly from the NHL's official percentages on the team list.</div>`;
+  const band = (b, i) => `${b[i]} &middot; ${b[3 + i]}G &middot; ${b[6 + i].toFixed(2)}`;
+  const rows2 = games.slice().reverse().map(g => `<tr>${head(g)}${[0, 1, 2].map(i => num(band(g.ppb, i))).join("")}${[0, 1, 2].map(i => num(band(g.pkb, i))).join("")}</tr>`).join("");
+  const bt = (k, i) => `${games.reduce((a, g) => a + g[k][i], 0)} &middot; ${games.reduce((a, g) => a + g[k][3 + i], 0)}G &middot; ${games.reduce((a, g) => a + g[k][6 + i], 0).toFixed(2)}`;
+  const tot2 = `<tr class="gl-total"><td colspan="3"><strong>Season</strong></td>${[0, 1, 2].map(i => num(bt("ppb", i))).join("")}${[0, 1, 2].map(i => num(bt("pkb", i))).join("")}</tr>`;
+  const t2 = `<div class="detail-h3">Special teams shot danger, game by game</div><div class="table-scroll"><table class="glog auto-sort"><thead>
+    <tr class="gl-group"><th colspan="3">Game</th><th colspan="3" class="num">Power play (shots for)</th><th colspan="3" class="num">Penalty kill (shots against)</th></tr>
+    <tr>${th("Date")}${th("Opponent")}${th("Result")}${th("High", 1)}${th("Medium", 1)}${th("Low", 1)}${th("High", 1)}${th("Medium", 1)}${th("Low", 1)}</tr></thead>
+    <tbody>${rows2}${tot2}</tbody></table></div>
+    <div class="panel-caption">Each cell reads shots on goal &middot; goals &middot; expected goals for that danger level (high is 14%+ to score, medium 7&ndash;14%, low under 7%). On the penalty kill these are the shots and goals the other team's power play got.</div>`;
+  return t1 + t2;
 }
 // The team game log: one row per game, newest first, with the result, shots, expected goals, shot danger, the special teams and the
 // night's best skater, line, pair and goalie (with his start grade). Two columns stay in view while the rest scrolls sideways.

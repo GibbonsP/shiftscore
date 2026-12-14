@@ -1576,6 +1576,7 @@ const GameView = (() => {
   // used by the home page: the shareable card for one team's night, and saving it as an image
   return {
     mount,
+    nightRating, LEAGUE_PP_XG60,
     cardLogos,
     pctCardSvg,
     savePctCard,
