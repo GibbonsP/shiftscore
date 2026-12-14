@@ -532,7 +532,7 @@ def _sum_cells(cells, sits=None):
     return out
 
 
-def attach_game_logs(team_data: dict, games: list[dict]) -> None:
+def attach_game_logs(team_data: dict, games: list[dict], ppo_by_game: dict | None = None) -> None:
     """Add each game's numbers to the team's schedule rows so the team page can show a full game log: shots, shot attempts, shots on
     goal by danger band, power play, penalty minutes, faceoffs, the best skater, the best forward line and defense pair (3:00
     together at least), and the starting goalie. All of it comes from the game's own cells, so it matches the game page."""
@@ -599,6 +599,11 @@ def attach_game_logs(team_data: dict, games: list[dict]) -> None:
                 "ldf": int(get(T, None, "ldc")), "lda": int(get(O, None, "ldc")),
                 "ppg": int(get(T, (2,), "goals")), "ppga": int(get(O, (2,), "goals")),
                 "pim": int(get(T, None, "pim")),
+                # the special-teams log: this team's power play (time, shots on goal, expected goals, chances) and its penalty kill (the other
+                # team's power play against it), with the number of power plays each side had
+                "ppt": int(get(T, (2,), "toi")), "pps": int(get(T, (2,), "sog")), "ppx": round(get(T, (2,), "xgf"), 2),
+                "pkt": int(get(O, (2,), "toi")), "pks": int(get(O, (2,), "sog")), "pkx": round(get(O, (2,), "xgf"), 2),
+                "ppo": (ppo_by_game or {}).get((g["id"], side), 0), "pko": (ppo_by_game or {}).get((g["id"], opp), 0),
                 "fow": int(get(T, None, "fow")), "fol": int(get(T, None, "fol")),
             })
             sk = [s for s in g["skaters"][side] if s.get("adj") is not None]
@@ -881,8 +886,12 @@ def attach_unit_cards(units: list[dict]) -> None:
 
 
 def special_teams_opportunities(conn) -> dict[str, list[int]]:
-    """{team abbrev: [power plays, times shorthanded]}, counted from the game state, used when the NHL's official
-    numbers don't cover the same games. A power play starts when a team's skater advantage appears or grows (a second
+    return _team_opportunities(conn, power_plays_by_game(conn))
+
+
+def power_plays_by_game(conn) -> dict:
+    """{(game id, "home"/"away"): power plays that side had}, counted from the game state (the season totals use it when the NHL's
+    official numbers don't cover the same games). A power play starts when a team's skater advantage appears or grows (a second
     penalty during one counts as another). Penalty events are skipped, since the NHL stamps them with the state from
     before the penalty, and stretches with a goalie out are ignored."""
     abbrev = {}
@@ -906,6 +915,13 @@ def special_teams_opportunities(conn) -> dict[str, list[int]]:
             if diff > 0 and diff > max(prev.get(k, 0), 0):
                 ppo[k] += 1
             prev[k] = diff
+    return ppo
+
+
+def _team_opportunities(conn, ppo) -> dict[str, list[int]]:
+    abbrev = {}
+    for gid, home_ab, away_ab in conn.execute("SELECT game_id, home_team_abbrev, away_team_abbrev FROM games"):
+        abbrev[gid] = (home_ab, away_ab)
     out = defaultdict(lambda: [0, 0])
     for (gid, side), n in ppo.items():
         home_ab, away_ab = abbrev[gid]
@@ -1030,7 +1046,7 @@ def build_season(conn, pipeline) -> dict:
         shard = team_data.get(team)
         if shard and str(pid) in shard["players"]:
             shard["players"][str(pid)]["danger"] = danger
-    attach_game_logs(team_data, games)
+    attach_game_logs(team_data, games, power_plays_by_game(conn))
     attach_player_cards(team_data)
     from . import trending
     return {

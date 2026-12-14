@@ -1039,6 +1039,27 @@ function teamTrendHtml(data) {
   return chart ? `<div class="detail-h3">Season trend</div>${chart}
     <div class="panel-caption">Each bar is one game. A bar above the line means the team created more expected goals than it allowed (it had the better chances); below the line, the other team did. The letter is the result, so an L on an upward bar is a game the team should have won, and a W on a downward bar is one it was lucky to win. The line is the average of the last five games.</div>` : "";
 }
+// Special teams by game: each game's power play and penalty kill with the number of chances, time, shots and expected goals, newest first.
+function teamSpecialLogHtml(data) {
+  const games = (data.schedule || []).filter(g => g.ppt !== undefined);
+  if (!games.length) return "";
+  const dash = "&ndash;", sum = (k) => games.reduce((a, g) => a + (g[k] || 0), 0), pct = (a, b) => (b > 0 ? (100 * a / b).toFixed(1) + "%" : dash);
+  const mm = (sec) => toiStr(sec);
+  const rows = games.slice().reverse().map(g => {
+    const chip = g.result === "W" ? "w" : g.outcome === "REG" ? "l" : "o", label = g.result === "W" ? "W" : g.outcome === "REG" ? "L" : "OTL";
+    return `<tr><td class="gl-date">${gameLink(g.gid, g.home, g.date)}</td><td class="gl-opp">${g.loc === "@" ? "@" : "vs"} ${teamLink(g.opponent)}</td><td><span class="res-chip ${chip}">${label}</span> ${g.score}</td>
+      <td class="num">${g.ppo}</td><td class="num">${g.ppg}</td><td class="num">${mm(g.ppt)}</td><td class="num">${g.pps}</td><td class="num">${g.ppx.toFixed(2)}</td>
+      <td class="num">${g.pko}</td><td class="num">${g.ppga}</td><td class="num">${mm(g.pkt)}</td><td class="num">${g.pks}</td><td class="num">${g.pkx.toFixed(2)}</td></tr>`;
+  }).join("");
+  const tot = `<tr class="gl-total"><td colspan="3"><strong>Season</strong></td><td class="num">${sum("ppo")}</td><td class="num">${sum("ppg")}</td><td class="num">${mm(sum("ppt"))}</td><td class="num">${sum("pps")}</td><td class="num">${sum("ppx").toFixed(1)}</td>
+      <td class="num">${sum("pko")}</td><td class="num">${sum("ppga")}</td><td class="num">${mm(sum("pkt"))}</td><td class="num">${sum("pks")}</td><td class="num">${sum("pkx").toFixed(1)}</td></tr>`;
+  const th = (label, num) => `<th${num ? ' class="num"' : ""}>${label}</th>`;
+  return `<div class="detail-h3">Special teams, game by game</div><div class="table-scroll"><table class="glog auto-sort"><thead>
+    <tr class="gl-group"><th colspan="3">Game</th><th colspan="5" class="num">Power play</th><th colspan="5" class="num">Penalty kill</th></tr>
+    <tr>${th("Date")}${th("Opponent")}${th("Result")}${th("Chances", 1)}${th("Goals", 1)}${th("Time", 1)}${th("SOG", 1)}${th("xGF", 1)}${th("Times SH", 1)}${th("GA", 1)}${th("Time", 1)}${th("SOG against", 1)}${th("xGA", 1)}</tr></thead>
+    <tbody>${rows}${tot}</tbody></table></div>
+    <div class="panel-caption">Power play: the team's own man-advantage time, shots on goal and expected goals. Penalty kill: the same for the other team's power play against it ("Times SH" is how often the team was shorthanded). Season power play ${pct(sum("ppg"), sum("ppo"))} and penalty kill ${pct(sum("pko") - sum("ppga"), sum("pko"))} here are counted from the game state, so they can differ slightly from the NHL's official percentages on the team list.</div>`;
+}
 // The team game log: one row per game, newest first, with the result, shots, expected goals, shot danger, the special teams and the
 // night's best skater, line, pair and goalie (with his start grade). Two columns stay in view while the rest scrolls sideways.
 function teamGameLogHtml(data) {
@@ -1125,7 +1146,7 @@ function teamDetailHtml(data) {
     skaters: () => teamSkaterTablesHtml(data),
     goalies: () => `<div class="detail-h3">Goalies</div>${goalies}`,
     units: () => teamUnitRankHtml(data) + teamUnitsSectionHtml(data),
-    special: () => teamSpecialDangerHtml(data) + (unitSectionsHtml(data.units, data.abbrev, false, !!data.allUnits, ["pp", "pk", "ev4", "ev3"]) || '<div class="empty">No special-teams units yet.</div>'),
+    special: () => teamSpecialDangerHtml(data) + teamSpecialLogHtml(data) + (unitSectionsHtml(data.units, data.abbrev, false, !!data.allUnits, ["pp", "pk", "ev4", "ev3"]) || '<div class="empty">No special-teams units yet.</div>'),
     leaders: () => teamPlayerBoardsHtml(data),
     schedule: () => teamGameLogHtml(data),
   }[sec]();
