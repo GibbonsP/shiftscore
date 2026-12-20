@@ -2012,49 +2012,59 @@ async function homeNightFill(token, seasonAtStart) {
   hydrateImages();
 }
 // --- Team of the Week: the best four forward lines, three defense pairs and two goalies of each finished Monday-to-Sunday week
-// (nhl_impact/team_of_week.py, built into data/{season}/totw.json). It sits at the top of Home, open on Monday and Tuesday and folded the rest of
-// the week; a selector goes back through the season's earlier weeks.
+// (nhl_impact/team_of_week.py, built into data/{season}/totw.json). It sits at the top of Home until the next week's team replaces it;
+// every week of the season is kept on a page of its own (#home?totw=1).
 const TOTW = {};          // season -> {weeks: [...]} | null
-let totwIdx = 0;          // which week is shown (0 = the latest)
 const weekLabel = (w) => { const f = (d) => new Date(d + "T12:00:00Z").toLocaleDateString([], { month: "short", day: "numeric", timeZone: "UTC" }); return `${f(w.start)} &ndash; ${f(w.end)}`; };
-function totwHtml(weeks, idx) {
-  const w = weeks[idx], wd = new Date().toLocaleDateString("en-US", { weekday: "short", timeZone: "America/New_York" });
-  const open = idx === 0 && (wd === "Mon" || wd === "Tue");
+function totwCard(w, open, home) {
   const sk = (p) => `<div class="totw-p"><div class="totw-n">${playerLink(p.id, p.team, p.name)}</div><div class="totw-m">${logoSpan(p.team)}<span class="detail-sub">${p.gp} GP &middot; ${p.g}G ${p.a}A</span><span class="totw-s">${scoreCell(p.score)}</span></div></div>`;
   const gk = (p) => `<div class="totw-p"><div class="totw-n">${playerLink(p.id, p.team, p.name)}</div><div class="totw-m">${logoSpan(p.team)}<span class="detail-sub">${p.gp} start${p.gp === 1 ? "" : "s"} &middot; ${p.ga} GA on ${p.sf} shots &middot; ${p.gsax > 0 ? "+" : ""}${p.gsax.toFixed(1)} GSAx</span><span class="totw-s">${scoreCell(p.score)}</span></div></div>`;
   const group = (items) => items.map(x => `<div class="totw-g"><div class="totw-slot">${x.slot}</div><div class="totw-row">${x.players.map(sk).join("")}</div></div>`).join("");
-  const picker = weeks.length > 1 ? `<select class="home-date" data-totw-week aria-label="Week">${weeks.map((x, i) => `<option value="${i}"${i === idx ? " selected" : ""}>${weekLabel(x)}</option>`).join("")}</select>` : "";
   const stars = w.lines[0].players.concat(w.goalies.slice(0, 1)).map(p => p.name.split(" ").slice(-1)[0]).join(", ");
-  return `<details class="totw"${open ? " open" : ""}><summary><span class="totw-title">Team of the Week</span> <span class="detail-sub">${weekLabel(w)} &middot; first line ${escapeHtml(stars)}</span></summary>
-    <div class="totw-bar">${picker}<span class="detail-sub">${w.games} games</span></div>
+  return `<details class="totw"${open ? " open" : ""}><summary><span class="totw-title">${home ? "Team of the Week" : weekLabel(w)}</span> <span class="detail-sub">${home ? weekLabel(w) + " &middot; " : ""}first line ${escapeHtml(stars)}</span></summary>
+    <div class="totw-bar"><span class="detail-sub">${w.games} games${home ? "" : ""}</span>${home ? '<button type="button" class="chip" data-totw-all="1">All teams of the week &rsaquo;</button>' : ""}</div>
     <div class="totw-grid">
       <div><div class="detail-h3">Forwards</div>${group(w.lines)}</div>
       <div><div class="detail-h3">Defense</div>${group(w.pairs)}<div class="detail-h3">Goalies</div>${w.goalies.map(gk).join("")}</div>
     </div>
     <div class="panel-caption">The best skaters and goalies of the week, picked from the games played Monday to Sunday. Skaters are ranked by their average Adjusted Game Score (the number at the right; at least two games), placed by position: line 1 is the best center, left wing and right wing, line 2 the next best of each, and the six best defensemen are paired in order. Goalies are ranked by goals saved above expected per start (at least two starts of 15 or more shots).</div></details>`;
 }
+async function loadTotw() {
+  if (TOTW[SEASON] === undefined) { try { TOTW[SEASON] = await fetchJson(`data/${SEASON}/totw.json`); } catch (e) { TOTW[SEASON] = null; } }
+  const d = TOTW[SEASON];
+  return d && d.weeks && d.weeks.length ? d.weeks : [];
+}
+// Home shows the latest team until the next one is made; the archive (#home?totw=1) lists every week of the season
 async function homeTotwFill(token, seasonAtStart) {
   const box = document.getElementById("home-totw");
   if (!box) return;
-  if (TOTW[SEASON] === undefined) { try { TOTW[SEASON] = await fetchJson(`data/${SEASON}/totw.json`); } catch (e) { TOTW[SEASON] = null; } }
+  const weeks = await loadTotw();
   if (token !== homeToken || seasonAtStart !== SEASON) return;
-  const d = TOTW[SEASON];
-  if (!d || !d.weeks || !d.weeks.length) { box.innerHTML = ""; return; }
-  box.innerHTML = totwHtml(d.weeks, Math.min(totwIdx, d.weeks.length - 1));
+  box.innerHTML = weeks.length ? totwCard(weeks[0], true, true) : "";
   hydrateImages();
 }
-document.addEventListener("change", (ev) => {
-  const sel = ev.target.closest("[data-totw-week]");
-  if (!sel) return;
-  totwIdx = +sel.value || 0;
-  const d = TOTW[SEASON], box = document.getElementById("home-totw");
-  if (d && box) { box.innerHTML = totwHtml(d.weeks, totwIdx); box.querySelector("details").open = true; hydrateImages(); }
+async function renderTotwArchive(host) {
+  host.innerHTML = '<div class="home-bar"><button type="button" class="chip back-btn" data-totw-all="0">&larr; Home</button><span class="detail-sub">Team of the Week &middot; ' + (DATA.seasons.find(x => x.id === SEASON) || {}).label + '</span></div><div class="loading">Loading&hellip;</div>';
+  const weeks = await loadTotw();
+  if (!specialState.home.totwAll) return;
+  host.innerHTML = '<div class="home-bar"><button type="button" class="chip back-btn" data-totw-all="0">&larr; Home</button><span class="detail-sub">Team of the Week &middot; ' + (DATA.seasons.find(x => x.id === SEASON) || {}).label + " &middot; " + weeks.length + " weeks</span></div>"
+    + (weeks.length ? weeks.map((w, i) => totwCard(w, i === 0, false)).join("") : '<div class="empty">No teams of the week yet this season. The first is made after the first full week (Monday to Sunday) is played.</div>');
+  hydrateImages();
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-totw-all]");
+  if (!b) return;
+  specialState.home.totwAll = b.dataset.totwAll === "1";
+  syncUrl();
+  renderHome();
+  window.scrollTo(0, 0);
 });
 const homeFill = {};   // gid -> function that builds that game's cards (run when its box is open)
 async function renderHome() {
   const host = document.querySelector("#panel-home .table-host");
   if (!host) return;
   if (LIVE.selected !== null) { renderLiveGame(host); return; }
+  if (specialState.home.totwAll) { renderTotwArchive(host); return; }
   const token = ++homeToken, seasonAtStart = SEASON;
   renderTicker();
   const st = specialState.home, D = homeDate(), today = todayET();
@@ -3145,6 +3155,8 @@ function routeOf() {
     if (st.sec && st.sec !== "overview") q.push("sec=" + st.sec);
   } else if (t === "teams" && st.mode === "unit" && st.unitKey) {
     path = `unit/${st.unitKey}/${st.abbrev}`;
+  } else if (t === "home" && st.totwAll) {
+    q.push("totw=1");
   } else if (t === "home" && LIVE.selected !== null) {
     q.push("live=" + LIVE.selected);                       // a live game open on Home is a page of its own for the Back button
   }
@@ -3203,6 +3215,7 @@ function applyRoute(h) {
           if (!want) { if (LIVE.unsubGame) { LIVE.unsubGame(); LIVE.unsubGame = null; } LIVE.view = null; }
         }
       }
+      if (key === "home") specialState.home.totwAll = q.get("totw") === "1";
       // a bare tab address shows that tab's list
       const st = specialState[key];
       if (st && st.mode && st.mode !== "list" && routeReady) st.mode = "list";
