@@ -83,6 +83,15 @@ for season in all_seasons:
     sconn = season_slice.slice_season(args.db, season, f"build/season_{season}.db")
     print(f"exporting {season}...")
     out = site_export.build_season(sconn, pipeline)
+    # Team of the Week for every finished week of the season; weeks the last build already holds and that are final stay exactly as they were
+    old_totw = None
+    try:
+        from nhl_impact import team_of_week
+        old_totw = json.load(open(f"artifact_data/{season}/totw.json")) if os.path.exists(f"artifact_data/{season}/totw.json") else None
+        totw = team_of_week.build_all(sconn, old_totw)
+    except Exception as e:
+        print("team of the week failed, keeping the last one:", type(e).__name__, e)
+        totw = old_totw
     sconn.close()
     # the leaderboard boards are most of the season's data and only the Leaderboards tab reads them: they go to their own file, fetched when
     # that tab opens, so the page itself stays small. The light indexes (players, games, teams, goalies) stay in the page.
@@ -111,6 +120,11 @@ for season in all_seasons:
     with open(f"{root}/boards.json", "w") as f:
         json.dump(heavy, f, separators=(",", ":"))
     files[f"data/{season}/boards.json"] = f"{root}/boards.json"
+    if totw is not None:
+        with open(f"{root}/totw.json", "w") as f:
+            json.dump(totw, f, separators=(",", ":"))
+        files[f"data/{season}/totw.json"] = f"{root}/totw.json"
+        print(f"  team of the week: {len(totw['weeks'])} weeks")
     # the Units tab's league-wide tables, fetched when that tab opens
     with open(f"{root}/league_units.json", "w") as f:
         json.dump(out["league_units"], f, separators=(",", ":"))
