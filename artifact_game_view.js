@@ -526,6 +526,16 @@ const GameView = (() => {
   const CARD_FONT = 'font-family="Helvetica Neue, Helvetica, Arial, sans-serif"';
   const cardStatus = (g) => ((g.live && (g.live.state === "LIVE" || g.live.state === "CRIT")) ? (g.live.status || "LIVE") : g.oc === "REG" ? "FINAL" : "FINAL/" + g.oc);
   // one team's skaters with their stats and Game Score, best first (the same numbers as the full game card)
+  // a player's season average Adjusted Game Score, for the "above / below his average" line on the cards; the page supplies the lookup
+  // (setAvgLookup), which returns a number or null when the player isn't known
+  let avgLookup = null;
+  const cardAvgOf = (g, pid) => { try { const v = avgLookup ? avgLookup(pid, g) : null; return typeof v === "number" && isFinite(v) ? v : null; } catch (e) { return null; } };
+  // "avg +0.31" with an arrow: green up when the night beat the player's average, red down when it fell short
+  function cardAvgText(r, x, y, size) {
+    if (r.avg === null || r.avg === undefined || r.est) return "";
+    const up = r.score >= r.avg, col = up ? CARD.good : CARD.bad;
+    return `<text x="${x}" y="${y}" text-anchor="end" font-size="${size}" fill="${CARD.muted}" ${CARD_FONT}><tspan fill="${col}">${up ? "&#9650;" : "&#9660;"}</tspan> avg ${r.avg > 0 ? "+" : ""}${r.avg.toFixed(2)}</text>`;
+  }
   function cardSkaterRows(g, side) {
     const rows = [];
     g.sk[side].forEach(r => {
@@ -534,7 +544,7 @@ const GameView = (() => {
       const hasAdj = r[6] !== null && r[6] !== undefined, hasRaw = r[3] !== null && r[3] !== undefined;
       // r[10]: [offense, defense, faceoffs and penalties] points; with the competition / position adjustment (adj - raw) they add up to the Adjusted score
       const parts = hasAdj && hasRaw && Array.isArray(r[10]) ? [r[10][0], r[10][1], r[10][2], r[6] - r[3]] : null;
-      rows.push({ name: r[1], pos: r[2], v, parts, score: hasAdj ? r[6] : (hasRaw ? r[3] : sliceScore(v)), est: !hasAdj && !hasRaw });
+      rows.push({ id: r[0], avg: cardAvgOf(g, r[0]), name: r[1], pos: r[2], v, parts, score: hasAdj ? r[6] : (hasRaw ? r[3] : sliceScore(v)), est: !hasAdj && !hasRaw });
     });
     return rows.sort((a, b) => b.score - a.score);
   }
@@ -594,7 +604,7 @@ const GameView = (() => {
         ${t(440, toiStr(r.v.toi))}${t(490, r.v.g)}${t(540, r.v.a1)}${t(590, r.v.a2)}${t(645, r.v.sog)}${t(712, r.v.ixg.toFixed(2))}
         ${t(805, `<tspan fill="${CARD.bad}">${r.v.ihd}</tspan>-<tspan fill="${CARD.accent}">${r.v.imd}</tspan>-<tspan fill="${CARD.muted}">${r.v.ild}</tspan>`, 20)}
         ${t(865, (hd > 0 ? "+" : "") + hd, 21, hd > 0 ? CARD.good : hd < 0 ? CARD.bad : CARD.muted, 700)}${t(927, xgf)}
-        ${t(1038, `${r.score > 0 ? "+" : ""}${r.score.toFixed(2)}${r.est ? "*" : ""}`, 24, col, 800)}`;
+        ${r.avg !== null && !r.est ? `<text x="1038" y="${mid - 5}" text-anchor="end" font-size="24" font-weight="800" fill="${col}" ${font}>${r.score > 0 ? "+" : ""}${r.score.toFixed(2)}</text>${cardAvgText(r, 1038, mid + 12, 12)}` : t(1038, `${r.score > 0 ? "+" : ""}${r.score.toFixed(2)}${r.est ? "*" : ""}`, 24, col, 800)}`;
     }).join("");
     const heads = [["PLAYER", 46, "start"], ["TOI", 440, "end"], ["G", 490, "end"], ["A1", 540, "end"], ["A2", 590, "end"], ["SOG", 645, "end"], ["ixG", 712, "end"], ["H-M-L", 805, "end"], ["HD +/-", 865, "end"], ["xGF%", 927, "end"], ["GAME SCORE", 1038, "end"]]
       .map(([t, x, a]) => `<text x="${x}" y="${tableTop - 12}" text-anchor="${a}" font-size="14" letter-spacing="1.2" fill="${CARD.muted}" ${font}>${t}</text>`).join("");
@@ -608,7 +618,7 @@ const GameView = (() => {
       <rect width="${W}" height="${H}" fill="${CARD.bg}"/>
       ${cardTopBand(g, logoUri)}${a.svg}${h.svg}${cardTierKey(keyY, "GAME SCORE COLORS", "vs all skater games")}
       ${cardNotes(["H-M-L: his shots on goal by danger.  ixG: expected goals on them.  HD +/-: high-danger shots on goal for minus against while he was on.",
-        "Game Score is Adjusted: raw plus credit for the competition faced, minus the average for his position (0 is average).",
+        "Game Score is Adjusted: raw plus credit for the competition faced, minus the average for his position (0 is average).  Under it: his season average (arrow up if tonight beat it).",
         "xGF%: the team's share of expected goals with him on the ice.  A1 / A2: primary and secondary assists.  Source: NHL play-by-play and shift data."], H)}
     </svg>`;
   }
@@ -647,7 +657,7 @@ const GameView = (() => {
           <text x="46" y="${top + 24}" font-size="23" fill="${CARD.ink}" ${font}>${esc(r.name)}</text>
           <text x="46" y="${top + 43}" font-size="14" fill="${CARD.muted}" ${font}>${toiStr(v.toi)}  &#183;  ${v.g}G ${v.a1 + v.a2}A  &#183;  ${v.sog} SOG  &#183;  ${v.ixg.toFixed(2)} ixG${xgf ? "  &#183;  " + xgf : ""}</text>
           ${bars}${r.parts ? `<rect x="${(netX - 2).toFixed(1)}" y="${top + 4}" width="4" height="${rh - 8}" rx="2" fill="#ffffff"/>` : ""}
-          <text x="1040" y="${top + 33}" text-anchor="end" font-size="24" font-weight="800" fill="${tier}" ${font}>${r.score > 0 ? "+" : ""}${r.score.toFixed(2)}${r.est ? "*" : ""}</text>`;
+          <text x="1040" y="${r.avg !== null && !r.est ? top + 28 : top + 33}" text-anchor="end" font-size="24" font-weight="800" fill="${tier}" ${font}>${r.score > 0 ? "+" : ""}${r.score.toFixed(2)}${r.est ? "*" : ""}</text>${cardAvgText(r, 1040, top + 44, 13)}`;
       });
       y += list.length * rh + 40;
     });
@@ -1576,6 +1586,7 @@ const GameView = (() => {
   // used by the home page: the shareable card for one team's night, and saving it as an image
   return {
     mount,
+    setAvgLookup: (fn) => { avgLookup = fn; },
     nightRating, LEAGUE_PP_XG60,
     cardLogos,
     pctCardSvg,

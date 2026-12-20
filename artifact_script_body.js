@@ -2070,6 +2070,18 @@ document.addEventListener("click", (ev) => {
   renderHome();
   window.scrollTo(0, 0);
 });
+// the cards compare each skater's night with his season average Adjusted Game Score (players_index.avg_adj of the game's season)
+{
+  const avgMaps = {};
+  GameView.setAvgLookup((pid, g) => {
+    const m = /^(\d{4})-(\d{2})/.exec(g.date || ""), y = m ? (Number(m[2]) >= 8 ? Number(m[1]) : Number(m[1]) - 1) : null;
+    const season = y ? `${y}${y + 1}` : SEASON, by = DATA.by_season[season];
+    if (!by) return null;
+    if (!avgMaps[season]) avgMaps[season] = new Map((by.players_index || []).map(p => [String(p.id), p.avg_adj]));
+    const v = avgMaps[season].get(String(pid));
+    return v === undefined ? null : v;
+  });
+}
 const homeFill = {};   // gid -> function that builds that game's cards (run when its box is open)
 async function renderHome() {
   const host = document.querySelector("#panel-home .table-host");
