@@ -3353,7 +3353,8 @@ if (!history.state) { try { history.replaceState({ i: 0, y: 0 }, ""); } catch (e
     const { sc, table } = pick, scr = sc.getBoundingClientRect(), left = sc.scrollLeft;
     if (!shown || shown.table !== table) {
       inner.innerHTML = "";
-      const t = document.createElement("table"); t.className = table.className; t.style.width = table.offsetWidth + "px"; t.style.tableLayout = "fixed";
+      const t = document.createElement("table"); t.className = table.className; t.style.cssText = table.style.cssText; t.style.width = table.offsetWidth + "px";   // cssText carries per-table CSS variables (the team colors in By period and situation)
+      t.style.tableLayout = "fixed";
       const cg = document.createElement("colgroup");
       [...table.tHead.rows[table.tHead.rows.length - 1].cells].forEach(c => { const col = document.createElement("col"); col.style.width = c.offsetWidth + "px"; cg.appendChild(col); });
       t.appendChild(cg);
