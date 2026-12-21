@@ -691,6 +691,11 @@ def team_advanced(games: list[dict]) -> dict:
             "xgf_pct": share(a["xf"], a["xa"]), "cf_pct": share(a["cf"], a["ca"]), "sf_pct": share(a["sf"], a["sa"]),
             "hdcf_pct": share(a["hf"], a["ha"]),
             "xgf_pct5": share(a["xf5"], a["xa5"]), "cf_pct5": share(a["cf5"], a["ca5"]), "hdcf_pct5": share(a["hf5"], a["ha5"]),
+            "sf_pct5": share(a["sf5"], a["sa5"]), "gf_pct5": share(a["gf5"], a["ga5"]),
+            # 5v5 rates per 60 minutes of five-on-five time (goals, expected goals, shot attempts and high-danger chances, for and against)
+            **({name: round(a[key] * 3600 / a["toi5"], 2) for name, key in (
+                ("gf60_5", "gf5"), ("ga60_5", "ga5"), ("xgf60_5", "xf5"), ("xga60_5", "xa5"),
+                ("cf60_5", "cf5"), ("ca60_5", "ca5"), ("hdcf60_5", "hf5"), ("hdca60_5", "ha5"))} if a["toi5"] else {}),
             # PDO = shooting % + save % at 5v5, scaled to 100
             "pdo5": round(100 * (a["gf5"] / a["sf5"] + 1 - a["ga5"] / a["sa5"]), 1) if a["sf5"] and a["sa5"] else None,
             "pp_g": int(a["pp_gf"]), "pk_ga_n": int(a["pk_ga"]),  # power-play goals for, and against while shorthanded

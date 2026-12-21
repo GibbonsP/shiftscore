@@ -700,6 +700,16 @@ const TEAM_STATS = [
   { k: "hdcf_pct5", label: "High-danger chance share, 5v5", d: 1, hi: true, group: "Shot quality" },
   { k: "sf_pct", label: "Shots on goal share (SF%)", d: 1, hi: true, group: "Shot quality" },
   { k: "pdo5", label: "PDO (5v5)", d: 1, hi: true, group: "Shot quality" },
+  { k: "sf_pct5", label: "Shots on goal share, 5v5", d: 1, hi: true, group: "Five-on-five" },
+  { k: "gf_pct5", label: "Goal share, 5v5 (GF%)", d: 1, hi: true, group: "Five-on-five" },
+  { k: "gf60_5", label: "Goals for per 60, 5v5", d: 2, hi: true, group: "Five-on-five" },
+  { k: "ga60_5", label: "Goals against per 60, 5v5", d: 2, hi: false, group: "Five-on-five" },
+  { k: "xgf60_5", label: "Expected goals for per 60, 5v5", d: 2, hi: true, group: "Five-on-five" },
+  { k: "xga60_5", label: "Expected goals against per 60, 5v5", d: 2, hi: false, group: "Five-on-five" },
+  { k: "cf60_5", label: "Shot attempts for per 60, 5v5", d: 1, hi: true, group: "Five-on-five" },
+  { k: "ca60_5", label: "Shot attempts against per 60, 5v5", d: 1, hi: false, group: "Five-on-five" },
+  { k: "hdcf60_5", label: "High-danger chances for per 60, 5v5", d: 2, hi: true, group: "Five-on-five" },
+  { k: "hdca60_5", label: "High-danger chances against per 60, 5v5", d: 2, hi: false, group: "Five-on-five" },
   { k: "pp_pct", label: "Power play percentage (PP%)", d: 1, hi: true, group: "Special teams" },
   { k: "pk_pct", label: "Penalty kill percentage (PK%)", d: 1, hi: true, group: "Special teams" },
   { k: "ppo_pg", label: "Power plays per game", d: 2, hi: true, group: "Special teams" },
@@ -787,9 +797,26 @@ function powerHtml(state) {
   };
   const q = (state.filter || "").trim().toLowerCase();
   const rows = teams.filter(t => !q || (t.abbrev + " " + teamName(t.abbrev)).toLowerCase().includes(q));
-  const chips = `<div class="chips board-chips" role="group" aria-label="Show">${[["values", "Values"], ["ranks", "League ranks"], ["reality", "Results vs. chances"]].map(([k, label]) =>
+  const chips = `<div class="chips board-chips" role="group" aria-label="Show">${[["values", "Values"], ["ranks", "League ranks"], ["five", "5v5"], ["reality", "Results vs. chances"]].map(([k, label]) =>
     `<button type="button" class="chip" aria-pressed="${state.view === k}" data-tab-view="power|${k}">${label}</button>`).join("")}</div>`;
   if (state.view === "reality") return chips + realityHtml(teams, q);
+  if (state.view === "five") {
+    // 5v5 only: every column shows the value with the team's league rank beside it (1st is best; for the "against" columns that is the lowest)
+    const five = (k, label, hi, d, signed) => ({ k, label, num: true, get: t => teamValue(t, k),
+      cell: (t) => { const v = teamValue(t, k); if (v === null || v === undefined) return "&ndash;";
+        const r = ranksOf(k, (x) => teamValue(x, k), hi)[t.abbrev], n = teams.length, tier = r <= Math.ceil(n / 4) ? " rk-top" : r > n - Math.ceil(n / 4) ? " rk-low" : "";
+        return `${signed && v > 0 ? "+" : ""}${Number(v).toFixed(d)} <span class="rk${tier}">${r}</span>`; } });
+    const cols = [
+      { k: "team", label: "Team", get: t => teamName(t.abbrev), cell: t => `<span class="pr-n">${t._pr}</span>${logoSpan(t.abbrev)}<strong>${escapeHtml(teamName(t.abbrev))}</strong>` },
+      { k: "gp", label: "GP", num: true, get: t => t.gp },
+      five("xgf_pct5", "xGF%", true, 1), five("cf_pct5", "CF%", true, 1), five("hdcf_pct5", "HDCF%", true, 1), five("sf_pct5", "SF%", true, 1), five("gf_pct5", "GF%", true, 1),
+      five("xgf60_5", "xGF/60", true, 2), five("xga60_5", "xGA/60", false, 2), five("gf60_5", "GF/60", true, 2), five("ga60_5", "GA/60", false, 2),
+      five("hdcf60_5", "HDCF/60", true, 2), five("hdca60_5", "HDCA/60", false, 2), five("pdo5", "PDO", true, 1),
+    ];
+    const sorted = state.sort && cols.some(c => c.k === state.sort.k) ? state.sort : { k: "xgf_pct5", d: -1 };
+    return chips + sortableTable("power", cols, rows, sorted, t => `data-open-team="${t.abbrev}"`)
+      + '<div class="panel-caption">Five-on-five only: both teams at full strength, so power plays, penalty kills and empty nets are left out. The small number beside each value is the team\'s league rank, 1st best (for the against columns, the lowest); green is the top quarter, red the bottom quarter. Rates are per 60 minutes of 5v5 time. The number beside each team name is its power rank. Click a column to sort.</div>';
+  }
   const note = `<div class="panel-caption"><strong>Power rating</strong> is how many goals per game better than an average team this one has been: three quarters its expected-goal difference per game plus one quarter its goal difference per game. Expected goals count the quality of the chances, so the rating leans on how a team plays and only partly on how the bounces went. Tested on the last two full seasons, it predicted a team's later results better than points percentage or goal difference alone. The number beside each team is its power rank, which stays fixed when you sort. Green and red mark the top and bottom quarter of the league when ranks are shown. Goalie GSAx is the team's goalies combined.</div>`;
   return chips + sortableTable("power", powerColumns(state, ranksOf), rows, state.sort, t => `data-open-team="${t.abbrev}"`) + note;
 }
@@ -887,12 +914,15 @@ function teamAdvancedHtml(abbrev) {
   const shares = card("Share of the play", ["All situations", "5v5"], [
     row("Expected goals (xGF%)", "xgf_pct", "xgf_pct5"), row("Shot attempts (CF%)", "cf_pct", "cf_pct5"),
     row("High-danger chances (HDCF%)", "hdcf_pct", "hdcf_pct5"), row("Shots on goal (SF%)", "sf_pct", null), row("PDO", null, "pdo5")]);
+  const five = card("Five-on-five (rates per 60)", ["For", "Against"], [
+    row("Goals", "gf60_5", "ga60_5"), row("Expected goals", "xgf60_5", "xga60_5"), row("Shot attempts", "cf60_5", "ca60_5"),
+    row("High-danger chances", "hdcf60_5", "hdca60_5"), row("Goal share (GF%)", "gf_pct5")]);
   const other = card("Special teams and play style", null, [
     row("Power play %", "pp_pct"), row("Power plays per game", "ppo_pg"), row("Penalty kill %", "pk_pct"), row("Times shorthanded per game", "pko_pg"),
     row("Faceoff %", "fo_pct"), row("Hits per game", "hits_pg"), row("Blocks per game", "blocks_pg"), row("Takeaways per game", "tk_pg"),
     row("Giveaways per game", "gv_pg"), row("Penalty minutes per game", "pim_pg")]);
   return `<div class="detail-h3">Team stats and league rank</div>
-    <div class="stat-cards">${results}${shares}${other}</div>
+    <div class="stat-cards">${results}${shares}${t.xgf60_5 !== undefined ? five : ""}${other}</div>
     <div class="panel-caption">The pill is the team's rank among ${n} teams this season, where 1st is best: for goals against, expected goals against, times shorthanded, giveaways and penalty minutes that means the lowest. Hits and blocks rank the most as 1st. Green is the top quarter of the league, red the bottom quarter.</div>`;
 }
 
