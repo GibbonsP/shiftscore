@@ -1,7 +1,7 @@
 import json
 from collections import defaultdict
 
-from . import api, gamescore
+from . import api, gamescore, shift_report
 from .shifts import group_by_period, mmss_to_sec, on_ice_at
 
 SHOT_ATTEMPT_TYPES = {"goal", "shot-on-goal", "missed-shot", "blocked-shot"}
@@ -89,7 +89,8 @@ def ingest_game(conn, game_id: int, require_complete: bool = False) -> None:
             ),
         )
 
-    shift_rows_raw = api.get_shifts(game_id)
+    # the stats shift chart or the NHL's time-on-ice report pages, whichever has more in it: the chart arrives late in games and is sometimes empty
+    shift_rows_raw = shift_report.freshest_shifts(game_id, pbp)
     if require_complete and not shift_rows_raw:
         # a game that just ended often has no shift chart yet; storing it now would publish half-empty cards and wait hours for a retry, so refuse
         # (the game stays "new" and is tried again on the next run). After six hours it is taken as it is: some games never get a chart.

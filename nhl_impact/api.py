@@ -54,6 +54,14 @@ def get_goalie_summary(season: str) -> dict[int, dict]:
     return {row["playerId"]: row for row in data["data"]}
 
 
+def get_page(url: str) -> str:
+    """An NHL report page as text."""
+    resp = _session.get(url, timeout=15)
+    resp.raise_for_status()
+    resp.encoding = resp.encoding if resp.encoding and resp.encoding.lower() != "iso-8859-1" else "utf-8"
+    return resp.text
+
+
 def get_play_by_play(game_id: int) -> dict:
     return _get(f"{WEB_BASE}/gamecenter/{game_id}/play-by-play")
 
