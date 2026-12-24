@@ -1936,7 +1936,8 @@ function homeExtrasHtml(D, hasResults) {
     <div><div class="detail-h3">Best goalies <span class="detail-sub">goals saved above expected</span></div>
       <div class="lead-list">${goalies.map((g, i) => leadRow(i + 1, g.pid, g.goalie, g.team, scoreCell(g.gsax), `${g.gp} GP`)).join("")}</div>
       <div class="panel-caption"><a class="row-link" data-goto-tab="goalies">All goalies &rsaquo;</a></div></div></div>` : "";
-  return `${results}${night}${leaders}${trendingHtml()}${emailSignupHtml()}`;
+  const trending = trendingHtml();
+  return `${results}${night}<div id="home-totw"></div>${leaders ? `<div id="home-leaders">${leaders}</div>` : ""}${trending ? `<div id="home-trending">${trending}</div>` : ""}${emailSignupHtml()}`;
 }
 // Trending: the last few games against the same player's or unit's earlier games this season (built in nhl_impact/trending.py), five risers and five
 // fallers each for skaters, goalies, lines and pairs, and power-play and penalty-kill units. Skaters and units are judged by their own scores.
@@ -2071,6 +2072,7 @@ async function homeTotwFill(token, seasonAtStart) {
   const weeks = await loadTotw();
   if (token !== homeToken || seasonAtStart !== SEASON) return;
   box.innerHTML = weeks.length ? totwCard(weeks[0], true, true) : "";
+  if (!weeks.length) { box.remove(); homeJumpFill(document.querySelector("#panel-home .table-host")); }
   hydrateImages();
 }
 async function renderTotwArchive(host) {
@@ -2112,6 +2114,19 @@ document.addEventListener("click", (ev) => {
     return v === undefined ? null : v;
   });
 }
+// the "jump to" row at the top of Home: one button per section that is on the page
+const HOME_SECTIONS = [["Games", ".home-grid, #home-live > *, .res-grid"], ["Top performers", "#home-night"], ["Team of the Week", "#home-totw"], ["Season leaders", "#home-leaders"], ["Trending", "#home-trending"], ["Email cards", "#home-subscribe"]];
+const homeJumpHtml = () => '<nav class="home-jump" aria-label="Jump to a section"></nav>';
+function homeJumpFill(host) {
+  const bar = host.querySelector(".home-jump");
+  if (bar) bar.innerHTML = HOME_SECTIONS.map(([label, sel], i) => (host.querySelector(sel) ? `<button type="button" class="chip" data-home-jump="${i}">${label}</button>` : "")).join("");
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-home-jump]");
+  if (!b) return;
+  const el = document.querySelector("#panel-home .table-host").querySelector(HOME_SECTIONS[+b.dataset.homeJump][1]);
+  if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: "smooth" });   // clear of the sticky tab bar
+});
 const homeFill = {};   // gid -> function that builds that game's cards (run when its box is open)
 async function renderHome() {
   const host = document.querySelector("#panel-home .table-host");
@@ -2137,7 +2152,7 @@ async function renderHome() {
   const empty = !liveHtml && !games.length
     ? `<div class="empty">No games on ${D}.${prevGame || nextGame ? ` ${prevGame ? `<button type="button" class="chip" data-home-nav="${prevGame}">&lsaquo; ${prevGame}</button>` : ""} ${nextGame ? `<button type="button" class="chip" data-home-nav="${nextGame}">${nextGame} &rsaquo;</button>` : ""}` : ""}</div>` : "";
   const final = (g) => finalTag(g[6]);
-  host.innerHTML = nav + `<div id="home-live">${liveHtml}</div><div id="home-totw"></div>` + empty + (games.length ? '<div class="live-grid home-grid">' + games.map(g => {
+  host.innerHTML = nav + homeJumpHtml() + `<div id="home-live">${liveHtml}</div>` + empty + (games.length ? '<div class="live-grid home-grid">' + games.map(g => {
     const o = homeCardsState(g[0]);
     return `<div class="live-card clickable home-tile" id="hr-${g[0]}" data-open-game="${g[0]}" data-game-home="${g[4]}" data-game-season="${HS}" role="link" tabindex="0" aria-label="Open the ${g[2]} at ${g[4]} game">
         <div class="live-status"><span class="live-badge">${final(g)}</span></div>
@@ -2148,6 +2163,7 @@ async function renderHome() {
       </div>
       <div class="home-card-row" id="hg-${g[0]}"${Object.values(o).some(Boolean) ? "" : " hidden"}><div class="home-cards"></div></div>`;
   }).join("") + "</div>" : "") + homeExtrasHtml(D, games.length > 0);
+  homeJumpFill(host);
   hydrateImages();
   homeTotwFill(token, seasonAtStart);
   homeNightFill(token, seasonAtStart);
@@ -2273,12 +2289,13 @@ function renderTicker() {
   el.hidden = activeTab !== "home";
   if (el.hidden) return;
   const D = tickerDay(), today = todayET(), games = dayGames(D);
+  const opens = (g) => (g.processed || g.kind === "fut") ? ` data-open-game="${g.id}" data-game-home="${g.home}" data-game-season="${g.processed ? homeProcessed(D).season : homeSeasonId()}"` : "";
   const label = D === today ? "Today" : D === shiftDay(today, -1) ? "Yesterday" : D === shiftDay(today, 1) ? "Tomorrow" : "Scores";
   el.innerHTML = `<div class="tk-head">
       <div class="tk-date">${label}<small>${D}</small></div>
       <div class="tk-ctrls"><button type="button" class="tk-btn" data-tk-nav="-1" aria-label="Previous day">&lsaquo;</button><button type="button" class="tk-btn" data-tk-nav="1" aria-label="Next day">&rsaquo;</button><button type="button" class="tk-btn wide" data-tk-today="1" ${D === today ? "disabled" : ""}>Today</button></div>
     </div>
-    <div class="tk-strip">${games.map(g => `<button type="button" class="tk-game ${g.kind}" data-tk-game="${g.id}" data-tk-date="${D}" data-tk-kind="${g.kind}"${g.processed ? ' data-tk-proc="1"' : ""}${g.canLive ? ' data-tk-canlive="1"' : ""}>
+    <div class="tk-strip">${games.map(g => `<button type="button" class="tk-game ${g.kind}" data-tk-game="${g.id}" data-tk-date="${D}" data-tk-kind="${g.kind}"${opens(g)}${g.canLive ? ' data-tk-canlive="1"' : ""}>
         <span class="tk-status">${escapeHtml(g.label)}</span>
         <span class="tk-row"><span>${logoSpan(g.away)}${g.away}</span><b>${g.aS === null || g.aS === undefined ? "" : g.aS}</b></span>
         <span class="tk-row"><span>${logoSpan(g.home)}${g.home}</span><b>${g.hS === null || g.hS === undefined ? "" : g.hS}</b></span>
@@ -2291,10 +2308,10 @@ document.addEventListener("click", (ev) => {
   if (ev.target.closest("[data-tk-today]")) { specialState.home.date = null; renderHome(); return; }
   const g = ev.target.closest("[data-tk-game]");
   if (!g) return;
+  if (g.dataset.openGame) { specialState.home.date = g.dataset.tkDate; return; }   // the page-wide handler opens the game's page or preview
   const gid = Number(g.dataset.tkGame);
   specialState.home.date = g.dataset.tkDate;
   if (g.dataset.tkKind === "live" && g.dataset.tkCanlive) LIVE.selected = gid;
-  else if (g.dataset.tkProc) specialState.home.open[gid] = { away: true, home: true };
   selectTab("home");
   renderHome();
   if (LIVE.selected === null) setTimeout(() => { const t = document.getElementById("hr-" + gid) || document.querySelector("#panel-home .home-bar"); if (t) t.scrollIntoView({ block: "center", behavior: "smooth" }); }, 700);
